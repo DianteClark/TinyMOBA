@@ -107,6 +107,18 @@ export class FX {
         if (ev.id === me) { this.kick = { x: -ca * (heavy ? 3 : 1), y: -sa * (heavy ? 3 : 1) }; if (heavy) this.shake = Math.max(this.shake, 1.5); }
         break;
       }
+      case 'active': {
+        const C = { red: '#ff7a2a', blu: '#4fc3ff', green: '#8ee23a', yellow: '#ffe23a', purple: '#c46cff', grey: '#d8f4ff' }[ev.kind] || '#fff';
+        if (ev.kind === 'blu') { for (let i = 0; i < 16; i++) { const a = Math.atan2(ev.ay, ev.ax) + (Math.random() - 0.5) * 1.3, sp = 120 + Math.random() * 80; this.parts.push({ x: ev.x, y: ev.y - 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4, max: 0.4, color: i % 2 ? '#4fc3ff' : '#d8f4ff', size: 2, drag: 4 }); } }
+        else if (ev.kind === 'grey') { this.ring(ev.x, ev.y, 56, C, 0.4); this.burst(ev.x, ev.y - 8, '#d8f4ff', 14, 70, 0.5); }
+        else if (ev.kind === 'green') { this.ring(ev.x, ev.y, 42, C, 0.6); this.burst(ev.x, ev.y - 4, C, 12, 40, 0.8); }
+        else if (ev.kind === 'purple') { this.burst(ev.x, ev.y - 8, C, 12, 60, 0.4); }
+        else this.ring(ev.x, ev.y, 20, C, 0.25);
+        break;
+      }
+      case 'guard': if (Math.random() < 0.5) this.burst(ev.x, ev.y, '#d8f4ff', 3, 40, 0.25); break;
+      case 'tele': break;
+      case 'breach': this.shake = Math.max(this.shake, 3); break;
       case 'heal': if (ev.n >= 3) this.text(ev.x, ev.y - 18, '+' + ev.n, '#8ee23a'); break;
       case 'gold': if (ev.id === me) this.text(ev.x + 14, ev.y - 10, '+' + ev.n + 'g', '#ffc83a', { life: 0.9, rise: 26 }); break;
       case 'impact': this.sprite([3, 4], ev.x, ev.y, 0.14, { strip: ev.strip }); break;

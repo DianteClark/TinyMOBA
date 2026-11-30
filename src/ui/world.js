@@ -101,6 +101,7 @@ export class WorldView {
     this.drawGroundMarks(g);
     this.drawZones(g);
     this.drawTraps(g);
+    this.drawTelegraphs(g);
     this.drawSorted(g);
     this.drawGhost(g);
     this.drawAmbient(g);
@@ -336,7 +337,16 @@ export class WorldView {
   drawZones(g) {
     for (const z of this.game.zones) {
       if (!this.inView(z.x, z.y, z.r)) continue;
-      const col = { fire: '#ff7a2a', ramen: '#ffb06a', poison: '#8ee23a', frost: '#7fd6ff', water: '#3ab0ff', steam: '#e8f4ff' }[z.kind] || '#fff';
+      if (z.kind === 'tesla') {
+        // armed mine: small blinking coil
+        const blink = Math.floor(this.time * 4) % 2;
+        g.fillStyle = '#2a2440'; g.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 3, 8, 5);
+        g.fillStyle = blink ? '#ffe23a' : '#8a7a20'; g.fillRect(Math.round(z.x) - 2, Math.round(z.y) - 5, 4, 3);
+        g.globalAlpha = 0.18 + 0.1 * blink; g.strokeStyle = '#ffe23a'; g.lineWidth = 1;
+        g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r * 0.6, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+        continue;
+      }
+      const col = { fire: '#ff7a2a', ramen: '#ffb06a', poison: '#8ee23a', frost: '#7fd6ff', water: '#3ab0ff', steam: '#e8f4ff', bloom: '#9cff6a' }[z.kind] || '#fff';
       const fade = Math.min(1, z.life / 0.6);
       g.globalAlpha = (z.kind === 'steam' ? 0.55 : 0.3) * fade;
       g.fillStyle = col;
@@ -350,6 +360,46 @@ export class WorldView {
         g.fillRect(Math.round(z.x + Math.cos(a) * z.r * 0.6), Math.round(z.y + Math.sin(a * 1.3) * z.r * 0.35 - ((this.time * 10 + i * 5) % 8)), 1, 1);
       }
       g.globalAlpha = 1;
+    }
+  }
+
+  // Ground warnings for incoming creature skills: where it will hit, and how soon.
+  drawTelegraphs(g) {
+    const me = this.me;
+    for (const c of this.game.creatures) {
+      let k, p, ax, ay, tx, ty;
+      if (c.tele) { k = c.tele.k; p = 1 - c.tele.t / c.tele.max; ax = c.tele.ax; ay = c.tele.ay; tx = c.tele.tx; ty = c.tele.ty; }
+      else if (c.windT > 0 && c.pending) { k = c.pending; p = 1 - c.windT / (k === 'slam' ? 0.35 : 0.4); ax = c.skillDir?.x || 1; ay = c.skillDir?.y || 0; }
+      else continue;
+      if (!this.inView(c.x, c.y, 160)) continue;
+      const friendly = me && c.team === me.team;
+      const col = friendly ? '120,200,255' : '255,70,70';
+      const [x, y] = this.pos(c);
+      p = Math.max(0, Math.min(1, p));
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 20);
+      g.save();
+      g.lineWidth = 1;
+      const zone = (fn) => { g.fillStyle = `rgba(${col},${friendly ? 0.08 : 0.16})`; g.beginPath(); fn(1); g.fill(); g.fillStyle = `rgba(${col},${friendly ? 0.15 : 0.32})`; g.beginPath(); fn(p); g.fill(); g.strokeStyle = `rgba(${col},${0.5 + 0.4 * pulse})`; g.beginPath(); fn(1); g.stroke(); };
+      if (k === 'slam' || k === 'volley') {
+        const R = k === 'slam' ? 46 : 70;
+        zone((s) => g.ellipse(x, y, R * s, R * s * 0.62, 0, 0, Math.PI * 2));
+      } else if (k === 'charge' || k === 'beam') {
+        const L = k === 'charge' ? 100 : 150, W = k === 'charge' ? 22 : 12;
+        g.translate(x, y); g.rotate(Math.atan2(ay, ax));
+        zone((s) => g.rect(0, -W / 2, L * s, W));
+        // arrow head
+        g.fillStyle = `rgba(${col},${0.4 + 0.4 * pulse})`;
+        g.beginPath(); g.moveTo(L + 6, 0); g.lineTo(L - 4, -7); g.lineTo(L - 4, 7); g.fill();
+      } else if (k === 'leap' || k === 'spit') {
+        const R = k === 'leap' ? 30 : 22;
+        const lx = tx ?? x + ax * 100, ly = ty ?? y + ay * 100;
+        zone((s) => g.ellipse(lx, ly, R * s, R * s * 0.62, 0, 0, Math.PI * 2));
+        g.setLineDash([2, 3]); g.strokeStyle = `rgba(${col},0.5)`;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(lx, ly); g.stroke(); g.setLineDash([]);
+      }
+      g.restore();
+      // "!" over the creature
+      if (!friendly) { g.font = '16px BoldPixels'; g.textAlign = 'center'; label(g, '!', x, y - (c.hitH || 10) * 2 - 8 - Math.round(pulse * 2), '#ff5a5a'); }
     }
   }
 
@@ -532,6 +582,12 @@ export class WorldView {
     const aimDown = r.aimY > 0.2;
     if (!aimDown) this.drawGun(g, r, x, y - 10);
     this.spriteWithFlash(g, key, x - w / 2, top, flip, r.hurtT > 0);
+    if (r.guard > 0) {
+      g.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 8);
+      g.strokeStyle = '#d8f4ff'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(x, top + h / 2, w * 0.7, h * 0.65, 0, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.12; g.fillStyle = '#bfe9ff'; g.fill(); g.globalAlpha = 1;
+    }
     if (aimDown) this.drawGun(g, r, x, y - 10);
     g.restore();
     this.drawStatus(g, r, x, top + 4);
@@ -699,6 +755,16 @@ export class WorldView {
     if (t.hurtT > 0) { g.globalAlpha = 0.4; g.fillStyle = '#fff'; g.fillRect(Math.round(x - 8), Math.round(y - 38), 16, 36); g.globalAlpha = 1; }
     // range ring when the local player is close
     const me = this.me;
+    if (me && !me.dead && me.team !== t.team && (t.target === me.id || (me.body && t.target === me.body))) {
+      // locked on: a laser from the tower top to you
+      const u = this.game.rangerUnit(me);
+      const [ux, uy] = this.pos(u);
+      g.strokeStyle = `rgba(255,60,60,${0.45 + 0.35 * Math.sin(this.time * 14)})`; g.lineWidth = 1;
+      g.setLineDash([3, 2]); g.lineDashOffset = -this.time * 40;
+      g.beginPath(); g.moveTo(x, y - 46); g.lineTo(ux, uy - 8); g.stroke(); g.setLineDash([]);
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
+      label(g, 'TOWER!', ux, uy - 30, '#ff5a5a');
+    }
     if (me && !me.dead && me.team !== t.team) {
       const d = Math.hypot(me.x - x, me.y - y);
       if (d < TOWER_RANGE + 50 && this.game.map.roomAt(me.x, me.y)?.id === t.room) {
@@ -852,6 +918,11 @@ export class WorldView {
       const [x, y] = this.pos(p);
       if (!this.inView(x, y, 20)) continue;
       const ang = Math.atan2(p.vy || 0, p.vx || 1);
+      // hostile shots get a red halo so you can read what's coming at you
+      if (this.me && p.team !== this.me.team && p.kind !== 'wave') {
+        g.fillStyle = 'rgba(255,60,60,0.35)';
+        g.beginPath(); g.arc(x, y - (p.z || 0), p.kind === 'tower' ? 6 : 4, 0, Math.PI * 2); g.fill();
+      }
       if (p.kind === 'lob') {
         const z = p.z || 0;
         shadow(g, x, y + 6, 4, 2);

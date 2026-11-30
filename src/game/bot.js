@@ -63,7 +63,7 @@ export class BotBrain {
 
   update(dt) {
     const g = this.game, r = this.r;
-    const input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false };
+    const input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
     if (r.dead) { this.shop(); r.input = input; this.path = null; return; }
     const me = g.rangerUnit(r);
     this.think -= dt;
@@ -111,6 +111,16 @@ export class BotBrain {
         if (b.hp < b.maxHp * 0.15 && this.rng.next() < dt * this.diff.skill) input.eject = true;
       } else {
         if (r.stage >= 2 && r.ultCd <= 0 && d < 70 && this.rng.next() < dt * this.diff.skill * 2) input.ult = true;
+        // ranger active
+        if (r.actCd <= 0 && this.rng.next() < dt * this.diff.skill * 2.5) {
+          const hpR = r.hp / r.maxHp;
+          const isRanger = tgt.type === 'ranger' || tgt.rider;
+          const use = { red: d < 115, blu: d < 70, green: hpR < 0.7, yellow: d < 60 && isRanger, purple: (hpR < 0.35 && d < 90) || (isRanger && d > 70 && d < 140 && tgt.hp < tgt.maxHp * 0.35), grey: isRanger && d < 90 && hpR < 0.85 }[r.ranger];
+          if (use) {
+            input.ability = true;
+            if (r.ranger === 'purple') { const away = hpR < 0.35; input.mx = (away ? -dx : dx) / d; input.my = (away ? -dy : dy) / d; }
+          }
+        }
       }
       // swap when the active gun is dry and the sidearm is ready
       if (s.mag && w.ammo === 0 && r.weapons[1] && this.rng.next() < this.diff.skill) {
@@ -156,6 +166,7 @@ export class BotBrain {
     // don't chase into an enemy tower's room unless allied minions are tanking
     const g = this.game;
     if (this.rng.next() > this.diff.towerSense) return false;
+    if (this.goal === 'siege' && g.rangers.filter((a) => a.team === this.r.team && !a.dead && Math.hypot(a.x - tgt.x, a.y - tgt.y) < 200).length >= 2) return false;
     const room = g.map.roomAt(tgt.x, tgt.y);
     if (!room) return false;
     const tower = g.units.find((u) => u.type === 'tower' && !u.dead && u.room === room.id && u.team !== this.r.team);
@@ -186,8 +197,12 @@ export class BotBrain {
       if (u.type === 'tower' || u.type === 'core') {
         const tanked = g.creatures.some((c) => c.team === r.team && c.state !== 'downed' && Math.hypot(c.x - u.x, c.y - u.y) < 90);
         if (u.shielded) continue;
-        sc += tanked ? 20 : 400;
-        if (!tanked && this.rng.next() < this.diff.towerSense) continue;
+        // a group push (2+ rangers) or a nearly dead structure is worth diving
+        const group = g.rangers.filter((a) => a.team === r.team && !a.dead && Math.hypot(a.x - u.x, a.y - u.y) < 170).length >= 2;
+        const finish = u.hp / u.maxHp < 0.25;
+        const commit = tanked || (this.goal === 'siege' && (group || finish)) || (u.type === 'core' && (group || g.overtime));
+        sc += commit ? (this.goal === 'siege' ? -60 : 20) : 400;
+        if (!commit && this.rng.next() < this.diff.towerSense) continue;
       }
       if (u.team === 'neutral' && u.state === 'idle' && this.goal !== 'jungle') continue; // leave camps alone
       if (sc < bs) { bs = sc; best = u; }
@@ -233,7 +248,9 @@ export class BotBrain {
     const g = this.game, r = this.r;
     const u = g.rangerUnit(r);
     const hpR = r.body ? (u.hp / u.maxHp + r.hp / r.maxHp) / 2 : r.hp / r.maxHp;
-    if (hpR < this.diff.retreat || (this.goal === 'recall' && hpR < 0.9)) { this.goal = 'recall'; return; }
+    // stay in when the enemy house is about to fall
+    const finishing = this.goal === 'siege' && this.siege && this.siege.type === 'core' && this.siege.hp / this.siege.maxHp < 0.45 && hpR > 0.15;
+    if (!finishing && (hpR < this.diff.retreat || (this.goal === 'recall' && hpR < 0.9))) { this.goal = 'recall'; return; }
     if (r.gold > 650 && (hpR < 0.75 || r.gold > 1100) && !g.nearestEnemy(u.x, u.y, 160, r.team, (e) => e.type === 'ranger') && this.rng.next() < this.diff.smartBuy * 0.5) { this.goal = 'recall'; return; }
     // defend if enemies are in our base or at our inner tower
     const base = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
@@ -242,6 +259,15 @@ export class BotBrain {
     if (this.pers === PERSONALITIES.anchor) {
       const hurt = g.units.find((t) => t.type === 'tower' && t.team === r.team && !t.dead && t.hp < t.maxHp && g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && e.type === 'ranger' && g.map.roomAt(e.x, e.y)?.id === t.room));
       if (hurt) { this.goal = 'defend'; this.defendRoom = g.map.rooms[hurt.room]; return; }
+    }
+    // press an advantage: numbers up, late game, or overtime -> group up and siege
+    const usAlive = g.rangers.filter((a) => a.team === r.team && !a.dead).length;
+    const themAlive = g.rangers.filter((a) => a.team !== r.team && !a.dead).length;
+    const lead = usAlive - themAlive;
+    const enemyCoreOpen = g.units.some((u) => u.type === 'core' && u.team !== r.team && !u.shielded && u.hp > 0);
+    if (hpR > 0.45 && (lead >= 2 || g.overtime || (enemyCoreOpen && lead >= 0 && this.rng.next() < 0.8) || (g.time > 600 && this.rng.next() < 0.45) || (lead >= 1 && g.time > 420 && this.rng.next() < 0.5))) {
+      const tgt = this.siegeTarget();
+      if (tgt) { this.goal = 'siege'; this.siege = tgt; return; }
     }
     const roll = this.rng.next();
     const wantsJungle = r.lane === 'jungle' || roll < this.pers.jungle * 0.35;
@@ -253,6 +279,19 @@ export class BotBrain {
       if (best) { this.roamLane = best.y < g.map.h * T / 2 ? 'top' : 'bot'; }
     }
     this.goal = 'lane';
+  }
+
+  // The next enemy structure that can actually be damaged, preferring the lane
+  // closest to falling (the whole team picks the same one).
+  siegeTarget() {
+    const g = this.game, r = this.r;
+    const enemy = r.team === 'blue' ? 'red' : 'blue';
+    const open = g.units.filter((u) => (u.type === 'tower' || u.type === 'core') && u.team === enemy && !u.dead && u.hp > 0 && !u.shielded);
+    if (!open.length) return null;
+    const core = open.find((u) => u.type === 'core');
+    if (core) return core;
+    open.sort((a, b) => (a.inner - b.inner) || (a.hp - b.hp) || (a.id - b.id));
+    return open[0];
   }
 
   jungleTarget() {
@@ -282,6 +321,20 @@ export class BotBrain {
     if (this.goal === 'defend' && this.defendRoom) {
       const e = g.units.find((x) => x.team !== r.team && x.team !== 'neutral' && (x.type === 'ranger' || x.type === 'creature') && g.map.roomAt(x.x, x.y) === this.defendRoom);
       if (e) return { x: e.x, y: e.y };
+      this.goal = 'lane';
+    }
+    if (this.goal === 'siege') {
+      const t = this.siege && g.ents.get(this.siege.id);
+      if (t && !t.dead && t.hp > 0 && !t.shielded) {
+        // gather behind our minions if they're close, otherwise stand at the edge of tower range
+        const home = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
+        const hx = home.spawn.x - t.x, hy = home.spawn.y - t.y, hd = Math.hypot(hx, hy) || 1;
+        const tanked = g.creatures.some((c) => c.team === r.team && c.role === 'minion' && c.state !== 'downed' && Math.hypot(c.x - t.x, c.y - t.y) < 120);
+        const group = g.rangers.filter((a) => a.team === r.team && !a.dead && Math.hypot(a.x - t.x, a.y - t.y) < 200).length;
+        const k = tanked || group >= 2 || t.type === 'core' ? 50 : 175;
+        const off = ((r.slot || 0) % 3 - 1) * 14;
+        return { x: t.x + (hx / hd) * k - (hy / hd) * off, y: t.y + (hy / hd) * k + (hx / hd) * off };
+      }
       this.goal = 'lane';
     }
     if (this.goal === 'jungle') {

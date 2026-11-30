@@ -56,7 +56,7 @@ export class Match {
       else {
         // keep edge presses until a sim step consumes them
         const prev = me.input || {};
-        me.input = { ...inp, tap: inp.tap || prev.tap, skill: inp.skill || prev.skill, swap: inp.swap || prev.swap, reload: inp.reload || prev.reload, ult: inp.ult || prev.ult, eject: inp.eject || prev.eject, recall: inp.recall || prev.recall };
+        me.input = { ...inp, tap: inp.tap || prev.tap, skill: inp.skill || prev.skill, swap: inp.swap || prev.swap, reload: inp.reload || prev.reload, ult: inp.ult || prev.ult, eject: inp.eject || prev.eject, recall: inp.recall || prev.recall, ability: inp.ability || prev.ability };
       }
     } else this.app.controls.read();
 
@@ -159,6 +159,9 @@ export class Match {
         }
         break;
       case 'possess': if (ev.id === myId) sfx('possess'); break;
+      case 'active': { const v = ev.id === myId ? 1 : near(ev.x, ev.y) * 0.7; if (v > 0.05) sfx(ev.kind === 'purple' ? 'dodge' : ev.kind === 'grey' ? 'shatter' : ev.kind === 'green' ? 'fruit' : ev.kind === 'yellow' ? 'zap' : ev.kind === 'blu' ? 'skill' : 'lob', { vol: v }); break; }
+      case 'tele': if (near(ev.x, ev.y) > 0.25) sfx('skill', { vol: 0.5, rate: 0.7 }); break;
+      case 'breach': sfx('alarm'); break;
       case 'convert': if (ev.by === myId) sfx('convert'); break;
       case 'fall': if (near(ev.x, ev.y) > 0.2) sfx('fall'); break;
       case 'fruit': if (ev.id === myId) sfx('fruit'); break;

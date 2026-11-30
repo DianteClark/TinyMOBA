@@ -3,7 +3,7 @@
 import { Assets, anim, frameSize } from '../core/assets.js';
 import { View } from '../core/view.js';
 import { sfx, setSound, playMusic } from '../core/audio.js';
-import { RANGERS, RANGER_IDS, STAGES } from '../data/rangers.js';
+import { RANGERS, RANGER_IDS, STAGES, ACTIVES } from '../data/rangers.js';
 import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons.js';
 import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
 import { DIFFICULTY } from '../game/bot.js';
@@ -186,7 +186,7 @@ export class Menus {
     const rg = el('div', 'ranger-grid');
     const lo = this.p.loadout;
     const descBox = el('div', 'desc-box px-panel');
-    const showR = (id) => { descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].name}</span> · <span class="gold-t">${RANGERS[id].passive}</span><br>${RANGERS[id].desc}`; };
+    const showR = (id) => { const A = ACTIVES[id]; descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].name}</span> · <span class="gold-t">${RANGERS[id].passive}</span><br>${RANGERS[id].desc}<br><span style="color:${RANGERS[id].color}">${A.name}</span> <span class="dim">(${A.cd}s)</span> ${A.desc}`; };
     for (const id of RANGER_IDS) {
       const c = el('div', 'rcard px-panel' + (lo.ranger === id ? ' sel' : ''));
       c.appendChild(sprite(rangerFrames(id), 1.5));
@@ -403,6 +403,7 @@ export class Menus {
     const pages = [
       { art: rangerFrames('blu'), title: 'Move & shoot', text: ['Left thumb anywhere on the left half: move.', 'Right stick: drag to aim and fire. Tap it for a quick auto-aimed shot, or hold it still to auto-fire.', 'Snipers only fire when you drag to aim.'] },
       { art: anim('wood/players/blu', 'walk'), title: 'Your gun is your build', text: ['Every gun has a magazine and a reload. Empty it and you\'re exposed: back off, or SWAP to your sidearm.', 'Spend gold at the upgrade machine in your base (tap SHOP): elements, behaviours, handling and tuning.', 'Hitting SUPER (level 5) lets you upgrade your sidearm too.'] },
+      { art: rangerFrames('purple'), title: 'Your ranger', text: ['Each ranger has a passive and a skill (the coloured button above DODGE): Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.', 'At ULTRA (level 10) you also get an ULT.', 'Red zones on the ground mean a creature is about to hit there. A red laser from a tower means it has locked on to you.'] },
       { art: anim('forest/enemies/enemy_24', 'enemy_24_run'), title: 'Ride creatures', text: ['Knock out a jungle creature and stand on it to climb on. Its HP becomes your armor; your gun still does the shooting.', 'The big button becomes the creature\'s skill. EXIT hops off.', 'Mid creatures need SUPER, bosses need ULTRA.'] },
       { art: anim('cave/enemies/enemy_18', 'enemy_18'), title: 'Convert minions', text: ['Knocked-out enemy minions can be converted: stand on one for a second and it joins your wave.', 'Your lane squad marches with every wave in your lane.'] },
       { art: ['new_tileset/tileset/fire_trap_1'], title: 'Hazards', text: ['Pits and the void are deadly: big knockback can shove anyone over the edge.', 'Lava burns, acid poisons, water slows and soaks. Vents and spikes cycle on a timer.', 'Every few minutes a lane shifts biome and its rooms reshape. Doors flash first.'] },

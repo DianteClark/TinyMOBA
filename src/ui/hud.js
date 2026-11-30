@@ -2,7 +2,7 @@
 
 import { Assets, anim, frameSize } from '../core/assets.js';
 import { View } from '../core/view.js';
-import { RANGERS, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
+import { RANGERS, ACTIVES, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
 import { CLASSES, ELEMENT_INFO } from '../data/weapons.js';
 import { CREATURES, SKILLS, TIER_INFO } from '../data/creatures.js';
 import { T, GX, GY } from '../game/map.js';
@@ -237,6 +237,7 @@ export class HUD {
     c.setVisible('eject', !!body && !me.dead);
     c.setVisible('shop', game.canShop(me));
     c.setVisible('skill', !me.dead);
+    c.setVisible('ability', !me.dead && !body);
     c.setVisible('swap', !me.dead && !!me.weapons[1]);
     c.setVisible('reload', !me.dead);
     c.setVisible('recall', !me.dead && !body);
@@ -292,6 +293,7 @@ export class HUD {
         } else { lbl = 'DODGE'; cd = me.dodgeCd / 3.2; }
       }
       if (b.id === 'ult') { cd = me.ultCd / 28; accent = RANGERS[me.ranger].color; }
+      if (b.id === 'ability') { const A = ACTIVES[me.ranger]; lbl = A ? A.short : 'SKILL'; cd = A ? me.actCd / (A.cd * (me.stage >= 2 ? 0.85 : 1)) : 0; accent = RANGERS[me.ranger].color; }
       if (b.id === 'reload') {
         const s = wstats(game, me, w);
         if (s.mag && w.ammo === 0 && w.reloading <= 0) accent = Math.floor(this.time * 4) % 2 ? '#ff5a6e' : '#ffc83a';

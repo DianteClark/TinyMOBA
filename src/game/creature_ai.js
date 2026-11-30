@@ -127,12 +127,25 @@ function jungleAI(game, c, dt) {
     const n = game.nearestEnemy(c.x, c.y, 26 + c.r, c.team, (u) => u.type === 'ranger' || u.rider);
     if (n) { c.aggro = n.rider || n.id; t = n; }
   }
+  // telegraphed skill: hold still, show the danger zone, then fire it
+  if (c.tele) {
+    c.tele.t -= dt;
+    c.moving = false;
+    if (c.tele.t <= 0) { const k = c.tele; c.tele = null; useSkill(game, c, null, { ax: k.ax, ay: k.ay, tx: k.tx, ty: k.ty }); }
+    return;
+  }
   if (t) {
     c.state = 'chase';
     const d = Math.hypot(t.x - c.x, t.y - c.y) - (t.r || 6) - c.r;
     c.facing = t.x > c.x ? 1 : -1;
     if (c.skillCd <= 0 && d < 70 && game.rng.next() < dt * 1.5) {
-      useSkill(game, c, null, { ax: t.x - c.x, ay: t.y - c.y, tx: t.x, ty: t.y });
+      const sk = CREATURES[c.kind].skill;
+      if (sk === 'shell' || sk === 'burrow') { useSkill(game, c, null, { ax: t.x - c.x, ay: t.y - c.y, tx: t.x, ty: t.y }); return; }
+      // aim now, commit after a readable windup (longer for the boss)
+      let ax = t.x - c.x, ay = t.y - c.y; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
+      const dur = c.tier === 'boss' ? 0.8 : 0.55;
+      c.tele = { k: sk, t: dur, max: dur, ax, ay, tx: t.x, ty: t.y };
+      game.emit({ t: 'tele', id: c.id, x: c.x, y: c.y, k: sk });
       return;
     }
     if (d > 4) steer(game, c, t.x, t.y, dt, 1.05);

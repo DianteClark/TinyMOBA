@@ -56,6 +56,7 @@ export class Controls {
       { id: 'skill', x: ax - R - b * 1.15, y: ay - R * 0.55, r: b, label: 'DODGE' },
       { id: 'swap', x: ax - R * 0.15, y: ay - R - b * 1.25, r: b * 0.82, label: 'SWAP' },
       { id: 'reload', x: ax - R - b * 1.2, y: ay + R * 0.62, r: b * 0.78, label: 'RELOAD' },
+      { id: 'ability', x: ax - R - b * 0.95, y: ay - R - b * 1.15, r: b * 0.85, label: 'SKILL' },
       { id: 'ult', x: ax + R * 0.95, y: ay - R - b * 0.9, r: b * 0.82, label: 'ULT' },
       { id: 'eject', x: ax + R + b * 0.2 + 8, y: ay - R * 0.35, r: b * 0.62, label: 'EXIT' },
       { id: 'recall', x: W - s.r - 22 - b * 0.55, y: H - Math.max(s.b, 8) - 16 - b * 0.55, r: b * 0.55, label: 'HOME' },
@@ -183,7 +184,7 @@ export class Controls {
   }
 
   keyEdge(code) {
-    const map = { Space: 'skill', ShiftLeft: 'skill', KeyQ: 'swap', KeyR: 'reload', KeyF: 'ult', KeyE: 'eject', KeyB: 'recall', KeyG: 'shop', Tab: 'shop' };
+    const map = { Space: 'skill', ShiftLeft: 'skill', KeyQ: 'swap', KeyR: 'reload', KeyF: 'ult', KeyE: 'eject', KeyB: 'recall', KeyG: 'shop', Tab: 'shop', KeyC: 'ability' };
     if (map[code]) this.press(map[code]);
   }
 
@@ -213,7 +214,7 @@ export class Controls {
       if (tap) { ax = v.x; ay = v.y; }
     }
     const e = this.edges;
-    const out = { mx, my, ax, ay, fire, tap, skill: !!e.skill, swap: !!e.swap, reload: !!e.reload, ult: !!e.ult, eject: !!e.eject, recall: !!e.recall };
+    const out = { mx, my, ax, ay, fire, tap, skill: !!e.skill, swap: !!e.swap, reload: !!e.reload, ult: !!e.ult, eject: !!e.eject, recall: !!e.recall, ability: !!e.ability };
     this.edges = {};
     return out;
   }

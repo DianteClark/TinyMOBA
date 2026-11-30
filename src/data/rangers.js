@@ -34,6 +34,16 @@ export const RANGERS = {
   },
 };
 
+// Second active ability (ABILITY button, on foot)
+export const ACTIVES = {
+  red: { name: 'Firebomb', short: 'BOMB', cd: 11, desc: 'Lob a firebomb that bursts and leaves flames.' },
+  blu: { name: 'Riptide', short: 'TIDE', cd: 10, desc: 'A wave that soaks and shoves everything in front of you.' },
+  green: { name: 'Bloom', short: 'BLOOM', cd: 14, desc: 'Grow a patch that heals allies and cleanses burns and poison.' },
+  yellow: { name: 'Tesla Mine', short: 'MINE', cd: 12, desc: 'Drop a mine that zaps and shocks the first enemies to step close.' },
+  purple: { name: 'Blink', short: 'BLINK', cd: 8, desc: 'Short teleport the way you are moving.' },
+  grey: { name: 'Frost Guard', short: 'GUARD', cd: 13, desc: 'Absorb damage for 3s and chill enemies around you.' },
+};
+
 export const RANGER_IDS = ['red', 'blu', 'green', 'yellow', 'purple', 'grey'];
 
 export const STAGES = [

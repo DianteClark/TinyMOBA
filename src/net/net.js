@@ -36,7 +36,7 @@ export function makeCode() {
 const R1 = (v) => Math.round(v * 10) / 10;
 
 // ---------------------------------------------------------------- snapshot encoding
-const CREATURE_KEYS = ['kind', 'team', 'role', 'tier', 'r', 'hp', 'maxHp', 'state', 'facing', 'moving', 'rider', 'downT', 'z', 'burrowT', 'shellT', 'frozenT', 'burnT', 'poison', 'wetT', 'chillT', 'shockT', 'hurtT', 'windT', 'skillCd', 'fallT', 'leapT', 'siege', 'converted', 'speed', 'passive', 'fly', 'element', 'hitH', 'invulnT'];
+const CREATURE_KEYS = ['kind', 'team', 'role', 'tier', 'r', 'hp', 'maxHp', 'state', 'facing', 'moving', 'rider', 'downT', 'z', 'burrowT', 'shellT', 'frozenT', 'burnT', 'poison', 'wetT', 'chillT', 'shockT', 'hurtT', 'windT', 'skillCd', 'fallT', 'leapT', 'siege', 'converted', 'speed', 'passive', 'fly', 'element', 'hitH', 'invulnT', 'tele', 'pending', 'skillDir', 'breach'];
 const PROJ_KEYS = ['team', 'vx', 'vy', 'kind', 'strip', 'sprite', 'z', 'age', 'minion', 'big', 'owner', 'ownerUnit'];
 const ZONE_KEYS = ['kind', 'team', 'r', 'life'];
 const ITEM_KEYS = ['kind', 'ready', 'fruit', 'open', 'progress', 'respawn', 'rare', 'room'];
@@ -154,7 +154,7 @@ export class NetHost {
       const r = this.game.ents.get(c.rangerId);
       if (r) {
         r.human = false; r.netPeer = null;
-        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false };
+        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
         r.bot = { difficulty: 'veteran', personality: r.lane === 'jungle' ? 'roamer' : 'pusher' };
         this.handlers.onBotTakeover && this.handlers.onBotTakeover(r);
       }
@@ -171,7 +171,7 @@ export class NetHost {
     if (m.t === 'in') {
       const prev = r.input || {};
       const i = m.i;
-      r.input = { ...i, tap: i.tap || prev.tap, skill: i.skill || prev.skill, swap: i.swap || prev.swap, reload: i.reload || prev.reload, ult: i.ult || prev.ult, eject: i.eject || prev.eject, recall: i.recall || prev.recall };
+      r.input = { ...i, tap: i.tap || prev.tap, skill: i.skill || prev.skill, swap: i.swap || prev.swap, reload: i.reload || prev.reload, ult: i.ult || prev.ult, eject: i.eject || prev.eject, recall: i.recall || prev.recall, ability: i.ability || prev.ability };
     }
     if (m.t === 'cmd') r.cmds.push(m.cmd);
   }
@@ -239,14 +239,14 @@ export class NetGuest {
 
   sendInput(i) {
     if (!this.conn || !this.conn.open) return;
-    const edge = i.tap || i.skill || i.swap || i.reload || i.ult || i.eject || i.recall;
+    const edge = i.tap || i.skill || i.swap || i.reload || i.ult || i.eject || i.recall || i.ability;
     const now = performance.now();
     const sig = [Math.round(i.mx * 20), Math.round(i.my * 20), Math.round(i.ax * 20), Math.round(i.ay * 20), i.fire ? 1 : 0].join();
     // send on change, on any button edge, or as a 4Hz keep-alive
     if (edge || sig !== this.lastSig || now - (this.lastSend || 0) > 250) {
       this.lastSig = sig;
       this.lastSend = now;
-      this.conn.send({ t: 'in', i: { mx: R1(i.mx), my: R1(i.my), ax: R1(i.ax), ay: R1(i.ay), fire: i.fire, tap: i.tap, skill: i.skill, swap: i.swap, reload: i.reload, ult: i.ult, eject: i.eject, recall: i.recall } });
+      this.conn.send({ t: 'in', i: { mx: R1(i.mx), my: R1(i.my), ax: R1(i.ax), ay: R1(i.ay), fire: i.fire, tap: i.tap, skill: i.skill, swap: i.swap, reload: i.reload, ult: i.ult, eject: i.eject, recall: i.recall, ability: i.ability } });
     }
   }
 

@@ -6,9 +6,9 @@ import { Nav } from './nav.js';
 import { RNG } from './rng.js';
 import { CREATURES, SQUADS, TIER_INFO, SKILLS } from '../data/creatures.js';
 import { BIOMES, BIOME_IDS } from '../data/biomes.js';
-import { RANGERS, STAGES, LEVEL_XP, MAX_LEVEL, RANGER_BASE_HP, RANGER_HP_PER_LEVEL, RANGER_SPEED } from '../data/rangers.js';
+import { RANGERS, ACTIVES, STAGES, LEVEL_XP, MAX_LEVEL, RANGER_BASE_HP, RANGER_HP_PER_LEVEL, RANGER_SPEED } from '../data/rangers.js';
 import { UPGRADES } from '../data/weapons.js';
-import { moveUnit, onFallTile, safeGround, unstick, tileAt } from './physics.js';
+import { moveUnit, onFallTile, safeGround, unstick, tileAt, collides } from './physics.js';
 import { newWeapon, updateGuns, updateProjectiles, updateStatus, updateKnock, speedMul, canAct, damage, healUnit, blast, knock, wstats, startReload, hitUnit } from './combat.js';
 import { updateCreature, useSkill, updateSkillState } from './creature_ai.js';
 
@@ -90,7 +90,7 @@ export class Game {
       if (room.tower) {
         const inner = room.role === 'corner';
         this.spawn(this.unitBase({
-          type: 'tower', team: room.team, x: room.tower.x, y: room.tower.y + 8, r: 9, hp: inner ? 2400 : 2000, maxHp: inner ? 2400 : 2000,
+          type: 'tower', team: room.team, x: room.tower.x, y: room.tower.y + 8, r: 9, hp: inner ? 2100 : 2000, maxHp: inner ? 2100 : 2000,
           room: room.id, lane: room.lane, inner, cd: 0, target: null, ramp: 0, hitH: 20, frame: 0,
         }));
         // tower footprint blocks movement
@@ -98,7 +98,7 @@ export class Game {
         this.map.tiles[this.map.idx(tx, ty)] = 2;
       }
       if (room.core) {
-        this.spawn(this.unitBase({ type: 'core', team: room.team, x: room.core.x, y: room.core.y + 10, r: 16, hp: 4000, maxHp: 4000, room: room.id, shielded: true, cd: 0, hitH: 18 }));
+        this.spawn(this.unitBase({ type: 'core', team: room.team, x: room.core.x, y: room.core.y + 10, r: 16, hp: 3400, maxHp: 3400, room: room.id, shielded: true, cd: 0, hitH: 18 }));
       }
     }
     this.map.version++;
@@ -168,7 +168,7 @@ export class Game {
       level: 1, xp: 0, gold: 300, stage: 0, hp: 1, maxHp: 1,
       weapons: [newWeapon(this.weapons.byId[p.loadout[0]]), newWeapon(this.weapons.byId[p.loadout[1]])],
       active: 0, swapT: 0, aimX: 1, aimY: 0,
-      body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, ultCd: 0, ultT: 0, recallT: 0,
+      body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, actCd: 2, guard: 0, guardT: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
       squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null,
       stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0 },
@@ -277,6 +277,8 @@ export class Game {
     if (r.elementBuff) { r.elementBuff.t -= dt; if (r.elementBuff.t <= 0) r.elementBuff = null; }
     r.dodgeCd = Math.max(0, r.dodgeCd - dt);
     r.ultCd = Math.max(0, r.ultCd - dt);
+    r.actCd = Math.max(0, r.actCd - dt);
+    if (r.guardT > 0) { r.guardT -= dt; if (r.guardT <= 0) r.guard = 0; }
     r.ultT = Math.max(0, r.ultT - dt);
     const u = this.rangerUnit(r);
     if (u !== r) { r.x = u.x; r.y = u.y; }
@@ -339,6 +341,7 @@ export class Game {
       }
     }
     if (input.ult && act && !r.body && r.stage >= 2 && r.ultCd <= 0) this.rangerUlt(r);
+    if (input.ability && act && !r.body && r.actCd <= 0) this.rangerActive(r, input);
     if (input.eject && r.body) this.eject(r, true);
 
     if (r.body) updateSkillState(this, u, dt);
@@ -446,6 +449,7 @@ export class Game {
     c.state = 'ridden';
     c.hp = c.maxHp * 0.75;
     c.aggro = null;
+    c.tele = null;
     c.downT = 0;
     c.kbx = c.kby = 0;
     r.body = c.id;
@@ -479,6 +483,57 @@ export class Game {
     if (r.ranger === 'purple' && !voluntary) blast(this, r.x, r.y, 44, 45, r.team, r.id, null, 170);
     if (!safeGround(this.map, r.x, r.y)) { r.x = r.safeX; r.y = r.safeY; }
     unstick(this, r);
+  }
+
+  rangerActive(r, input) {
+    const A = ACTIVES[r.ranger];
+    if (!A) return;
+    r.actCd = A.cd * (r.stage >= 2 ? 0.85 : 1);
+    let ax = input.ax, ay = input.ay;
+    if (Math.hypot(ax, ay) < 0.1) { ax = r.aimX; ay = r.aimY; }
+    let l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
+    const lv = r.level;
+    this.emit({ t: 'active', id: r.id, x: r.x, y: r.y, kind: r.ranger, ax, ay });
+    switch (r.ranger) {
+      case 'red': {
+        const tgt = this.autoTarget(r, 120, r.team, ax, ay);
+        const tx = tgt ? tgt.x : r.x + ax * 90, ty = tgt ? tgt.y : r.y + ay * 90;
+        this.spawn({ type: 'proj', kind: 'lob', team: r.team, owner: r.id, ownerUnit: r.id, x: r.x, y: r.y - 10, sx: r.x, sy: r.y - 10, tx, ty, T: 0.42, t: 0, life: 0.5, puddle: 'fire', dmg: 38 + lv * 4, el: 'fire', elChance: 1, kb: 90, aoe: 30, hit: [], strip: 'forest/weapons/bullets/fire_bullets/heavy_bullet', spit: 'fire' });
+        break;
+      }
+      case 'blu': {
+        for (const u of this.units) {
+          if (u.team === r.team || !this.targetable(u) || u.type === 'tower' || u.type === 'core') continue;
+          const dx = u.x - r.x, dy = u.y - r.y, d = Math.hypot(dx, dy) || 1;
+          if (d > 80 || (dx * ax + dy * ay) / d < 0.35) continue;
+          hitUnit(this, u, { dmg: 18 + lv * 2, owner: r.id, team: r.team, el: 'water', elChance: 1, kb: 300, dx: ax, dy: ay, kind: 'wave' });
+        }
+        break;
+      }
+      case 'green':
+        this.spawn({ type: 'zone', kind: 'bloom', team: r.team, owner: r.id, x: r.x, y: r.y, r: 42, life: 4.5, tick: 0 });
+        break;
+      case 'yellow':
+        this.spawn({ type: 'zone', kind: 'tesla', team: r.team, owner: r.id, x: r.x + ax * 24, y: r.y + ay * 24, r: 28, life: 10, tick: 0, dmg: 42 + lv * 4 });
+        break;
+      case 'purple': {
+        let mx = input.mx, my = input.my;
+        if (Math.hypot(mx, my) < 0.2) { mx = ax; my = ay; }
+        l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
+        const u = r;
+        for (let d = 72; d > 8; d -= 6) {
+          const nx = u.x + mx * d, ny = u.y + my * d;
+          if (safeGround(this.map, nx, ny) && !collides(this.map, nx, ny, 5, r.team, {})) { this.emit({ t: 'poof', x: u.x, y: u.y }); u.x = nx; u.y = ny; u.ox = nx; u.oy = ny; u.safeX = nx; u.safeY = ny; break; }
+        }
+        r.invulnT = Math.max(r.invulnT || 0, 0.2);
+        break;
+      }
+      case 'grey':
+        r.guard = 60 + lv * 7; r.guardT = 3;
+        for (const u of this.units) if (u.team !== r.team && this.targetable(u) && u.type !== 'tower' && u.type !== 'core' && Math.hypot(u.x - r.x, u.y - r.y) < 56) { u.chillT = Math.max(u.chillT || 0, 2); }
+        break;
+      default: break;
+    }
   }
 
   rangerUlt(r) {
@@ -594,6 +649,7 @@ export class Game {
       this.map.tiles[this.map.idx(tx, ty)] = 1;
       this.map.version++;
       this.updateShields();
+      if (u.inner) { this.addFeed(`${enemy === 'blue' ? 'Blue' : 'Red'} breached the ${u.lane === 'top' ? 'top' : 'bottom'} lane! Siege waves incoming`, enemy); this.emit({ t: 'breach', team: enemy, lane: u.lane }); }
       return;
     }
     if (u.type === 'core') {
@@ -628,14 +684,19 @@ export class Game {
     r.capture = null;
     r.recallT = 0;
     r.stats.deaths++;
-    const base = 5 + r.level * 1.25;
-    r.respawnT = Math.min(22, base) * (r.ranger === 'purple' ? 0.7 : 1);
+    // deaths cost more as the match goes on, so late fights decide games
+    const base = 5 + r.level * 1.25 + (this.time / 60) * 1.1;
+    r.respawnT = Math.min(38, base) * (r.ranger === 'purple' ? 0.7 : 1);
     this.emit({ t: 'death', id: r.id, x: r.x, y: r.y, by: kr ? kr.id : null });
     const enemy = r.team === 'blue' ? 'red' : 'blue';
     this.score[enemy]++;
     if (kr && kr.team !== r.team) {
       kr.stats.kills++;
-      this.giveGold(kr, 140 + r.level * 10, r);
+      // shutdown bounty: rangers on a streak are worth more
+      const bounty = Math.min(300, (r.streak || 0) * 60);
+      this.giveGold(kr, 140 + r.level * 10 + bounty, r);
+      if (bounty >= 120) this.addFeed(`${kr.name} ended ${r.name}'s streak (+${bounty}g)`, kr.team);
+      kr.streak = (kr.streak || 0) + 1;
       this.giveXp(kr, 110 + r.level * 18);
       this.addFeed(`${kr.name} took down ${r.name}`, kr.team, { killer: kr.ranger, victim: r.ranger });
     } else {
@@ -727,7 +788,7 @@ export class Game {
       c.cd = 0.9;
       const sx = c.x, sy = c.y - 30;
       const dx = t.x - sx, dy = t.y - 8 - sy, d = Math.hypot(dx, dy) || 1;
-      this.spawn({ type: 'proj', kind: 'tower', team: c.team, owner: c.id, ownerUnit: c.id, target: t.id, x: sx, y: sy, vx: (dx / d) * 260, vy: (dy / d) * 260, dmg: 45, el: null, elChance: 0, kb: 20, life: 1.2, pierce: 0, bounce: 0, homing: true, hit: [], strip: 'forest/weapons/bullets/elettric_bullets/heavy_bullet' });
+      this.spawn({ type: 'proj', kind: 'tower', team: c.team, owner: c.id, ownerUnit: c.id, target: t.id, x: sx, y: sy, vx: (dx / d) * 260, vy: (dy / d) * 260, dmg: 32, el: null, elChance: 0, kb: 20, life: 1.2, pierce: 0, bounce: 0, homing: true, hit: [], strip: 'forest/weapons/bullets/elettric_bullets/heavy_bullet' });
     }
   }
 
@@ -743,6 +804,22 @@ export class Game {
         if (!this.targetable(u) || u.type === 'tower' || u.type === 'core') continue;
         if (Math.hypot(u.x - z.x, u.y - z.y) > z.r) continue;
         const enemy = u.team !== z.team;
+        if (z.kind === 'bloom') {
+          if (!enemy && (u.type === 'ranger' || u.rider)) { healUnit(this, u, u.maxHp * 0.045); u.burnT = 0; u.poison = 0; u.poisonT = 0; }
+          continue;
+        }
+        if (z.kind === 'tesla') {
+          if (!enemy || z.fired) continue;
+          z.fired = true; z.life = Math.min(z.life, 0.3);
+          this.emit({ t: 'boom', x: z.x, y: z.y, r: 22, el: 'electric' });
+          for (const v of this.units) {
+            if (v.team === z.team || !this.targetable(v) || v.type === 'tower' || v.type === 'core' || Math.hypot(v.x - z.x, v.y - z.y) > 52) continue;
+            this.emit({ t: 'zap', x0: z.x, y0: z.y - 6, x1: v.x, y1: v.y - 6 });
+            hitUnit(this, v, { dmg: z.dmg || 45, owner: z.owner, team: z.team, el: 'electric', elChance: 1, kb: 40, dx: 0, dy: 0 });
+            v.shockT = Math.max(v.shockT || 0, 1.2);
+          }
+          break;
+        }
         if (z.kind === 'ramen') {
           if (enemy) { u.burnT = 2; u.burnDps = 8; damage(this, u, 4, z.owner, z.team, { kind: 'dot' }); }
           else if (u.type === 'ranger' || u.rider) healUnit(this, u, 6);
@@ -919,7 +996,17 @@ export class Game {
       this.overtime = true;
       this.updateShields();
       this.emit({ t: 'overtime' });
-      this.addFeed('OVERTIME: cores are exposed!', 'none');
+      this.addFeed('OVERTIME: Tiny Houses are crumbling!', 'none');
+    }
+    // overtime: the Tiny Houses crumble, faster for the side that has lost more towers
+    if (this.overtime && !this.over) {
+      for (const c of this.units) {
+        if (c.type !== 'core' || c.hp <= 0) continue;
+        const lost = this.units.filter((t) => t.type === 'tower' && t.team === c.team && t.dead).length;
+        const rate = (0.004 + lost * 0.0015) * c.maxHp;
+        c.hp -= rate * dt;
+        if (c.hp <= 0) { c.hp = 1; damage(this, c, 5, null, c.team === 'blue' ? 'red' : 'blue', { kind: 'dot' }); }
+      }
     }
     if (this.time >= MATCH_LEN + 300) {
       const cores = this.units.filter((u) => u.type === 'core');
@@ -943,15 +1030,20 @@ export class Game {
     for (let k = 0; k < Math.floor(minute / 4); k++) units.push(k % 2 ? 'archer' : 'slime');
     const siege = (minute >= 5 && this.waveNo % 2 === 0) || this.overtime;
     if (siege) units.push('boulder');
+    // breach: once the enemy's inner tower in this lane falls, every wave brings extra siege
+    const enemy = team === 'blue' ? 'red' : 'blue';
+    const breached = this.units.some((u) => u.type === 'tower' && u.team === enemy && u.inner && u.lane === lane && u.dead);
+    if (breached) units.push('boulder', minute >= 9 ? 'boulder' : 'archer');
     units.forEach((kind, i) => {
       const p0 = path[0];
       const c = this.makeCreature(kind, team, p0.x + ((i % 3) - 1) * 10, p0.y + Math.floor(i / 3) * 10 * (lane === 'top' ? 1 : -1), 'minion');
       c.lane = lane;
       c.path = path;
       c.pathI = 1;
-      const buff = this.teamBuff[team] > 0 ? 1.4 : 1;
-      c.maxHp = c.hp = Math.round(c.hp * (1 + minute * 0.07) * buff);
-      c.dmg *= (1 + minute * 0.05 + (this.overtime ? 0.5 : 0)) * buff;
+      const buff = (this.teamBuff[team] > 0 ? 1.4 : 1) * (breached ? 1.5 : 1);
+      c.maxHp = c.hp = Math.round(c.hp * (1 + minute * 0.09) * buff);
+      c.dmg *= (1 + minute * 0.07 + (this.overtime ? 0.5 : 0)) * buff;
+      if (breached) c.breach = true;
       if (kind === 'boulder') c.siege = true;
     });
   }
@@ -1044,11 +1136,11 @@ export class Game {
 }
 
 export function blankInput() {
-  return { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false };
+  return { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
 }
 
 function consumeEdges(i) {
-  return { ...i, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false };
+  return { ...i, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
 }
 
 function updateGunsPassive(game, r, dt) {

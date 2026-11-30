@@ -553,6 +553,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.dead || u.invulnT > 0) return 0;
     if (u.body) { const b = game.ents.get(u.body); if (b) return damage(game, b, amt, ownerId, team, opt); }
     if (u.dodgeT > 0) return 0;
+    if (u.guard > 0) { const soak = Math.min(u.guard, amt); u.guard -= soak; amt -= soak; game.emit({ t: 'guard', x: u.x, y: u.y - 12 }); if (amt <= 0) return 0; }
   }
   if ((u.type === 'core' || u.type === 'tower') && u.shielded) { if (!game.lastShieldFx || game.time - game.lastShieldFx > 0.25) { game.lastShieldFx = game.time; game.emit({ t: 'shielded', x: u.x, y: u.y - (u.type === 'tower' ? 30 : 20) }); } return 0; }
   if (u.type === 'creature') {
@@ -562,7 +563,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.role === 'jungle' && !u.rider) { u.aggro = ownerId; u.calm = 0; u.lastHurtAt = game.time; }
   }
   if (u.markT > 0) amt *= 1.15;
-  if ((u.type === 'tower' || u.type === 'core') && game.overtime) amt *= 2;
+  if (u.type === 'tower' || u.type === 'core') amt *= game.overtime ? 2 : game.time > 720 ? 1.3 : 1;
   // bodies soak tower hits worse (towers hit bodies 1.5x)
   if (opt.kind === 'tower' && u.type === 'creature' && u.rider) amt *= 1.5;
   amt = Math.max(1, amt);
