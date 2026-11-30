@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TinyMOBA">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#1b1530">
+<title>TinyMOBA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preload" href="gfx/tinyrangers.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="src/ui/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="rotate" aria-hidden="true">
+  <div class="rotate-card">
+    <div class="rotate-phone"></div>
+    <p>Turn your phone sideways</p>
+    <small>TinyMOBA plays in landscape</small>
+  </div>
+</div>
+<div id="boot"><div class="boot-title">TinyMOBA</div><div class="boot-bar"><i></i></div><div class="boot-msg">Loading</div></div>
+<script>window.TM_VERSION = '1';</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

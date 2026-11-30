@@ -1,0 +1,181 @@
+// Client-side juice: particles, floating numbers, explosions, beams.
+// Driven by the simulation's event stream, never affects gameplay.
+
+import { anim, drawStrip, drawFrame, Assets } from '../core/assets.js';
+import { ELEMENT_INFO } from '../data/weapons.js';
+
+export class FX {
+  constructor() {
+    this.parts = [];
+    this.texts = [];
+    this.sprites = [];
+    this.lines = [];
+    this.rings = [];
+    this.shake = 0;
+  }
+
+  update(dt) {
+    for (const p of this.parts) {
+      p.life -= dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vy += (p.g || 0) * dt;
+      p.vx *= Math.exp(-dt * (p.drag || 2)); p.vy *= Math.exp(-dt * (p.drag || 2));
+    }
+    this.parts = this.parts.filter((p) => p.life > 0);
+    for (const t of this.texts) { t.life -= dt; t.y -= dt * (t.rise || 18); }
+    this.texts = this.texts.filter((t) => t.life > 0);
+    for (const s of this.sprites) s.t += dt;
+    this.sprites = this.sprites.filter((s) => s.t < s.dur);
+    for (const l of this.lines) l.life -= dt;
+    this.lines = this.lines.filter((l) => l.life > 0);
+    for (const r of this.rings) r.t += dt;
+    this.rings = this.rings.filter((r) => r.t < r.dur);
+    this.shake = Math.max(0, this.shake - dt * 18);
+  }
+
+  burst(x, y, color, n = 6, speed = 60, life = 0.4, size = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.8);
+      this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 10, life: life * (0.6 + Math.random() * 0.6), max: life, color, size: size + (Math.random() < 0.3 ? 1 : 0), drag: 4 });
+    }
+  }
+
+  text(x, y, str, color, opts = {}) {
+    this.texts.push({ x: x + (Math.random() - 0.5) * 6, y, str: String(str), color, life: opts.life || 0.8, max: opts.life || 0.8, big: !!opts.big, rise: opts.rise });
+  }
+
+  sprite(frames, x, y, dur, opts = {}) {
+    if (!frames || !frames.length) return;
+    this.sprites.push({ frames, x, y, t: 0, dur, ...opts });
+  }
+
+  ring(x, y, r, color, dur = 0.35) { this.rings.push({ x, y, r, color, t: 0, dur }); }
+
+  line(x0, y0, x1, y1, color, life = 0.15, w = 1) { this.lines.push({ x0, y0, x1, y1, color, life, max: life, w }); }
+
+  // Translate a sim event into effects. `me` is the local ranger id.
+  onEvent(ev, game, me) {
+    const elc = (e) => (ELEMENT_INFO[e] || ELEMENT_INFO.none).color;
+    switch (ev.t) {
+      case 'dmg': {
+        const mine = ev.id === me || game.ents.get(ev.id)?.rider === me;
+        const color = ev.crit ? '#ffe23a' : mine ? '#ff6a6a' : '#ffffff';
+        if (ev.n >= 2 || ev.crit) this.text(ev.x, ev.y, ev.n + (ev.crit ? '!' : ''), color, { big: ev.crit || ev.n >= 50 });
+        break;
+      }
+      case 'heal': if (ev.n >= 3) this.text(ev.x, ev.y - 18, '+' + ev.n, '#8ee23a'); break;
+      case 'gold': if (ev.id === me) this.text(ev.x, ev.y, '+' + ev.n, '#ffc83a', { life: 1 }); break;
+      case 'impact': this.sprite([3, 4], ev.x, ev.y, 0.14, { strip: ev.strip }); break;
+      case 'fizzle': this.sprite([4], ev.x, ev.y, 0.08, { strip: ev.strip }); break;
+      case 'boom': {
+        const fr = anim('wood/effects/explosion', 'explosion');
+        const scale = Math.min(1, ev.r / 36);
+        this.sprite(fr, ev.x, ev.y, 0.5, { scale });
+        if (ev.el) this.burst(ev.x, ev.y, elc(ev.el), 10, 90, 0.5);
+        this.shake = Math.max(this.shake, Math.min(5, ev.r / 8));
+        break;
+      }
+      case 'react': this.text(ev.x, ev.y - 14, ev.txt, ev.c, { big: true, life: 0.9 }); break;
+      case 'zap': this.line(ev.x0, ev.y0, ev.x1, ev.y1, '#ffe23a', 0.18, 1); break;
+      case 'beam': this.line(ev.x0, ev.y0, ev.x1, ev.y1, ev.el ? elc(ev.el) : '#ff4a6a', 0.3, 4); this.shake = 3; break;
+      case 'swing': this.sprite(['wood/effects/melee_attack'], ev.x + Math.cos(ev.a) * 14, ev.y - 8 + Math.sin(ev.a) * 12, 0.12, { rot: ev.a, sub: 32 }); break;
+      case 'downed': this.burst(ev.x, ev.y - 6, '#ffffff', 6, 50, 0.4); break;
+      case 'pop': case 'poof': this.burst(ev.x, ev.y - 6, '#d8d0ff', 10, 60, 0.5); this.sprite(anim('wood/effects/explosion', 'explosion').slice(5), ev.x, ev.y - 4, 0.25, { scale: 0.4 }); break;
+      case 'convert': this.ring(ev.x, ev.y, 18, ev.team === 'blue' ? '#4fc3ff' : '#ff5a6e', 0.4); this.text(ev.x, ev.y - 22, 'CONVERTED', ev.team === 'blue' ? '#4fc3ff' : '#ff5a6e'); break;
+      case 'possess': this.ring(ev.x, ev.y, 26, '#ffc83a', 0.5); this.burst(ev.x, ev.y - 8, '#ffc83a', 14, 80, 0.6); break;
+      case 'eject': this.ring(ev.x, ev.y, 20, '#ffffff', 0.3); break;
+      case 'death': this.burst(ev.x, ev.y - 8, '#ff5a6e', 14, 80, 0.7); this.sprite(['wood/effects/dead_spirit'], ev.x, ev.y - 10, 1.2, { float: 30 }); break;
+      case 'level': if (ev.id === me) this.text(ev.x, ev.y - 30, 'LEVEL ' + ev.level, '#ffc83a', { big: true, life: 1.4 }); break;
+      case 'evolve': this.ring(ev.x, ev.y, 34, '#ffc83a', 0.6); this.burst(ev.x, ev.y - 10, '#ffe9a0', 24, 120, 0.9); this.text(ev.x, ev.y - 34, ev.stage === 2 ? 'ULTRA!' : 'SUPER!', '#ffc83a', { big: true, life: 1.8 }); break;
+      case 'fall': this.burst(ev.x, ev.y, '#2a1f4a', 6, 30, 0.4); break;
+      case 'quake': this.ring(ev.x, ev.y, 46, '#ffe9a0', 0.35); this.shake = 6; break;
+      case 'land': this.ring(ev.x, ev.y, 28, '#ffffff', 0.25); this.shake = Math.max(this.shake, 2); break;
+      case 'perfect': this.text(ev.x, ev.y - 28, 'PERFECT', '#ffc83a', { big: true }); break;
+      case 'towerdown': this.sprite(anim('wood/effects/explosion', 'explosion'), ev.x, ev.y - 20, 0.7, { scale: 1.2 }); this.shake = 8; break;
+      case 'coredown': this.shake = 12; break;
+      case 'fruit': this.burst(ev.x, ev.y - 6, '#8ee23a', 10, 50, 0.5); break;
+      case 'chest': this.burst(ev.x, ev.y - 6, '#ffc83a', 18, 90, 0.7); break;
+      case 'dodge': this.burst(ev.x, ev.y - 4, '#ffffff', 5, 40, 0.3); break;
+      case 'ult': this.ring(ev.x, ev.y, 60, '#ffffff', 0.5); this.shake = 6; break;
+      case 'splash': this.burst(ev.x, ev.y, '#ffb06a', 12, 60, 0.5); break;
+      case 'deflect': this.burst(ev.x, ev.y, '#ffffff', 5, 60, 0.2); break;
+      case 'recalled': case 'respawn': this.ring(ev.x, ev.y, 22, '#ffffff', 0.4); break;
+      default: break;
+    }
+  }
+
+  draw(g, time) {
+    for (const r of this.rings) {
+      const k = r.t / r.dur;
+      g.globalAlpha = 1 - k;
+      g.strokeStyle = r.color;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(r.x, r.y, r.r * (0.3 + k * 0.9), r.r * (0.3 + k * 0.9) * 0.55, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    for (const s of this.sprites) {
+      const k = s.t / s.dur;
+      const i = Math.min(s.frames.length - 1, Math.floor(k * s.frames.length));
+      if (s.strip) { drawStrip(g, s.strip, s.frames[i], s.x, s.y); continue; }
+      const key = s.frames[i];
+      const f = Assets.frames[key];
+      if (!f) continue;
+      g.save();
+      g.translate(s.x, s.y - (s.float ? k * s.float : 0));
+      if (s.rot) g.rotate(s.rot);
+      const sc = s.scale || 1;
+      g.scale(sc, sc);
+      if (s.float) g.globalAlpha = 1 - k;
+      const w = s.sub || f[2];
+      g.drawImage(Assets.atlas, f[0], f[1], w, f[3], -w / 2, -f[3] / 2, w, f[3]);
+      g.restore();
+    }
+    for (const p of this.parts) {
+      g.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
+      g.fillStyle = p.color;
+      g.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    g.globalAlpha = 1;
+    for (const l of this.lines) {
+      g.globalAlpha = l.life / l.max;
+      g.strokeStyle = l.color;
+      g.lineWidth = l.w;
+      g.beginPath();
+      if (l.w <= 1) {
+        // jagged lightning
+        g.moveTo(l.x0, l.y0);
+        const n = 5;
+        for (let i = 1; i < n; i++) g.lineTo(l.x0 + (l.x1 - l.x0) * i / n + (Math.random() - 0.5) * 6, l.y0 + (l.y1 - l.y0) * i / n + (Math.random() - 0.5) * 6);
+        g.lineTo(l.x1, l.y1);
+      } else { g.moveTo(l.x0, l.y0); g.lineTo(l.x1, l.y1); }
+      g.stroke();
+      if (l.w > 1) { g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.stroke(); }
+    }
+    g.globalAlpha = 1;
+  }
+
+  drawTexts(g) {
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    for (const t of this.texts) {
+      const k = 1 - t.life / t.max;
+      g.globalAlpha = Math.min(1, t.life / (t.max * 0.4));
+      const size = t.big ? 10 : 8;
+      g.font = `${size}px TinyRangers`;
+      const pop = k < 0.15 ? 1 + (0.15 - k) * 3 : 1;
+      g.save();
+      g.translate(Math.round(t.x), Math.round(t.y));
+      g.scale(pop, pop);
+      g.fillStyle = '#1a1020';
+      g.fillText(t.str, 1, 1);
+      g.fillText(t.str, -1, 1);
+      g.fillText(t.str, 0, 2);
+      g.fillStyle = t.color;
+      g.fillText(t.str, 0, 0);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+}

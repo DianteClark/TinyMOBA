@@ -1,0 +1,437 @@
+// In-match HUD drawn on the canvas in CSS-pixel space (crisp at any DPR).
+
+import { Assets, anim, frameSize } from '../core/assets.js';
+import { View } from '../core/view.js';
+import { RANGERS, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
+import { CLASSES, ELEMENT_INFO } from '../data/weapons.js';
+import { CREATURES, SKILLS, TIER_INFO } from '../data/creatures.js';
+import { T, GX, GY } from '../game/map.js';
+import { wstats } from '../game/combat.js';
+import { MATCH_LEN } from '../game/game.js';
+
+const TEAM_C = { blue: '#4fc3ff', red: '#ff5a6e', none: '#ffc83a', neutral: '#ffc83a' };
+
+export class HUD {
+  constructor(controls) {
+    this.controls = controls;
+    this.announce = [];
+    this.feed = [];
+    this.time = 0;
+  }
+
+  say(text, color = '#ffc83a', dur = 2.2, small = '') {
+    this.announce.push({ text, color, t: 0, dur, small });
+    if (this.announce.length > 2) this.announce.shift();
+  }
+
+  onEvent(ev, game, me) {
+    if (ev.t === 'feed') { this.feed.push({ ...ev, life: 6 }); if (this.feed.length > 4) this.feed.shift(); }
+    if (!me) return;
+    if (ev.t === 'evolve' && ev.id === me.id) this.say(ev.stage === 2 ? 'ULTRA FORM' : 'SUPER FORM', '#ffc83a', 2.6, ev.stage === 2 ? 'Ride boss creatures. ULT unlocked.' : 'Ride mid creatures. Sidearm upgrades unlocked.');
+    if (ev.t === 'death' && ev.id === me.id) this.say('KNOCKED OUT', '#ff5a6e', 2);
+    if (ev.t === 'possess' && ev.id === me.id) this.say(ev.name.toUpperCase(), '#ffc83a', 1.6, 'Body skill ready');
+    if (ev.t === 'shiftwarn') this.say('BIOME SHIFT', '#ffc83a', 3, `${ev.lane === 'top' ? 'Top' : 'Bottom'} lane reshapes in 10s`);
+    if (ev.t === 'overtime') this.say('OVERTIME', '#ff5a6e', 3, 'Core shields are down');
+    if (ev.t === 'bossup') this.say('VOID CRAB', '#c46cff', 2.6, 'Defeat it for a team buff');
+    if (ev.t === 'bossdown') this.say(ev.team === me.team ? 'VOID CHARGE' : 'ENEMY VOID CHARGE', ev.team === me.team ? '#8ee23a' : '#ff5a6e', 2.6, ev.team === me.team ? '+15% damage for 90s' : '');
+    if (ev.t === 'towerdown') this.say(ev.team === me.team ? 'TOWER LOST' : 'TOWER DOWN', ev.team === me.team ? '#ff5a6e' : '#8ee23a', 2);
+  }
+
+  draw(game, me, view, dt) {
+    this.time += dt;
+    const g = View.g;
+    const d = View.dpr;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.textBaseline = 'alphabetic';
+    const W = View.cssW, H = View.cssH, s = View.safe;
+    if (!me) return;
+    this.lowHp(g, game, me, W, H);
+    this.topBar(g, game, me, W, s);
+    this.playerPanel(g, game, me, s);
+    this.minimap(g, game, me, view, W, s);
+    this.drawControls(g, game, me);
+    this.weaponPanel(g, game, me);
+    this.announcements(g, W, H, dt);
+    if (me.dead) this.deathOverlay(g, me, W, H);
+  }
+
+  lowHp(g, game, me, W, H) {
+    const u = me.body ? game.ents.get(me.body) : me;
+    if (!u || me.dead) return;
+    const r = u.hp / u.maxHp;
+    if (r > 0.3) return;
+    const a = (0.3 - r) * 1.4 * (0.75 + 0.25 * Math.sin(this.time * 6));
+    const grd = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.7);
+    grd.addColorStop(0, 'rgba(255,40,60,0)');
+    grd.addColorStop(1, `rgba(255,40,60,${a})`);
+    g.fillStyle = grd;
+    g.fillRect(0, 0, W, H);
+  }
+
+  topBar(g, game, me, W, s) {
+    const cx = W / 2, y = Math.max(s.t, 6) + 4;
+    const t = game.time;
+    const remain = Math.max(0, MATCH_LEN - t);
+    const mm = Math.floor(remain / 60), ss = Math.floor(remain % 60);
+    const txt = game.overtime ? 'OT' : `${mm}:${String(ss).padStart(2, '0')}`;
+    panel(g, cx - 70, y, 140, 30);
+    g.font = '16px TinyRangers';
+    g.textAlign = 'center';
+    text(g, txt, cx, y + 21, game.overtime ? '#ff5a6e' : '#f4efe6');
+    g.textAlign = 'right';
+    text(g, String(game.score.blue), cx - 38, y + 21, TEAM_C.blue);
+    g.textAlign = 'left';
+    text(g, String(game.score.red), cx + 38, y + 21, TEAM_C.red);
+    // feed
+    let fy = y + 46;
+    g.font = '16px TinyRangers';
+    g.textAlign = 'center';
+    for (const f of this.feed) {
+      f.life -= 1 / 60;
+      if (f.life <= 0) continue;
+      g.globalAlpha = Math.min(1, f.life);
+      const col = f.team === me.team ? '#8ee23a' : f.team === 'none' ? '#ffc83a' : '#ff8a8a';
+      fitText(g, f.text, cx, fy, W * 0.42, col);
+      fy += 18;
+      g.globalAlpha = 1;
+    }
+    this.feed = this.feed.filter((f) => f.life > 0);
+  }
+
+  playerPanel(g, game, me, s) {
+    const x = Math.max(s.l, 8) + 6, y = Math.max(s.t, 6) + 4;
+    const info = RANGERS[me.ranger];
+    // portrait in the kit's coloured round label
+    const lab = `new_tileset/hud/circular_${info.label}`.replace('circular_label_', 'circular_label_');
+    const key = Assets.frames[`new_tileset/hud/circular_${info.label}`] ? `new_tileset/hud/circular_${info.label}` : 'new_tileset/hud/circular_label';
+    spr(g, key, x, y, 1.5);
+    const dir = STAGES[me.stage].dir(info.folder);
+    const face = anim(dir, 'idle')[0];
+    g.save();
+    g.beginPath(); g.arc(x + 24, y + 24, 20, 0, Math.PI * 2); g.clip();
+    spr(g, face, x + 24 - 24, y + 24 - 30, 1.5);
+    g.restore();
+    // level badge
+    g.font = '16px TinyRangers'; g.textAlign = 'center';
+    g.fillStyle = '#1a1020'; g.beginPath(); g.arc(x + 42, y + 42, 10, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffc83a'; g.lineWidth = 2;
+    const xpRatio = me.level >= MAX_LEVEL ? 1 : me.xp / LEVEL_XP(me.level);
+    g.beginPath(); g.arc(x + 42, y + 42, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * xpRatio); g.stroke();
+    text(g, String(me.level), x + 42, y + 48, '#ffc83a');
+    // bars
+    const bx = x + 56, bw = 120;
+    const body = me.body ? game.ents.get(me.body) : null;
+    let by = y + 6;
+    if (body) {
+      hbar(g, bx, by, bw, 10, body.hp / body.maxHp, '#c8d4e8', `${Math.ceil(body.hp)}`);
+      by += 14;
+    }
+    hbar(g, bx, by, bw, body ? 8 : 12, me.hp / me.maxHp, '#8ee23a', body ? '' : `${Math.ceil(me.hp)}`);
+    by += body ? 12 : 16;
+    // gold
+    spr(g, 'new_tileset/hud/money_icon', bx, by + 1, 2);
+    g.font = '16px TinyRangers'; g.textAlign = 'left';
+    text(g, String(Math.floor(me.gold)), bx + 20, by + 14, '#ffc83a');
+    // stage name / body name
+    g.textAlign = 'left';
+    const tag = body ? CREATURES[body.kind].name : STAGES[me.stage].name + ' ' + info.name;
+    fitText(g, tag, bx + 60, by + 14, 110, body ? '#c8d4e8' : info.color, 'left');
+  }
+
+  minimap(g, game, me, view, W, s) {
+    const cw = 22, ch = 14, gap = 5;
+    const mw = GX * cw + (GX - 1) * gap, mh = GY * ch + (GY - 1) * gap;
+    const x0 = W - Math.max(s.r, 8) - mw - 10, y0 = Math.max(s.t, 6) + 6;
+    g.fillStyle = 'rgba(18,14,32,0.75)';
+    g.fillRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
+    g.strokeStyle = '#4a3d70'; g.lineWidth = 2;
+    g.strokeRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
+    const sc = cw / (22 * T);
+    for (const r of game.map.rooms) {
+      const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
+      g.fillStyle = r.role === 'base' ? (r.team === 'blue' ? '#1f4f6a' : '#6a1f33') : '#3a2e55';
+      if (game.shiftWarn && r.lane === game.shiftWarn.lane && r.role !== 'base' && Math.floor(this.time * 4) % 2) g.fillStyle = '#7a6020';
+      g.fillRect(rx, ry, cw, ch);
+    }
+    // links
+    g.fillStyle = '#5a4b85';
+    for (const b of game.map.bridges) {
+      const r = game.map.roomAtTile(b.horiz ? b.x0 - 1 : b.x, b.horiz ? b.y : b.y0 - 1);
+      if (!r) continue;
+      const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
+      if (b.horiz) g.fillRect(rx + cw, ry + ch / 2 - 1, gap, 2); else g.fillRect(rx + cw / 2 - 1, ry + ch, 2, gap);
+    }
+    const dot = (ux, uy, col, size) => {
+      const r = game.map.roomAt(ux, uy);
+      let px, py;
+      if (r) {
+        px = x0 + r.gx * (cw + gap) + ((ux / T - r.x0) / 22) * cw;
+        py = y0 + r.gy * (ch + gap) + ((uy / T - r.y0) / 14) * ch;
+      } else { px = x0 + ux * sc; py = y0 + uy * (ch / (14 * T)); }
+      g.fillStyle = col;
+      g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
+    };
+    for (const u of game.units) {
+      if (u.type === 'tower' && !u.dead) dot(u.x, u.y, TEAM_C[u.team], 4);
+      else if (u.type === 'creature' && u.state !== 'downed') {
+        if (u.role === 'jungle' && !u.rider) dot(u.x, u.y, u.tier === 'boss' ? '#c46cff' : '#e8c050', u.tier === 'boss' ? 4 : 2);
+        else if (!u.rider && (u.team === me.team || this.visibleTo(game, me, u))) dot(u.x, u.y, TEAM_C[u.team], 2);
+      }
+    }
+    for (const r of game.rangers) {
+      if (r.dead) continue;
+      if (r.team !== me.team && !this.visibleTo(game, me, r)) continue;
+      dot(r.x, r.y, r === me ? '#ffffff' : TEAM_C[r.team], r === me ? 4 : 3);
+    }
+    // view box
+    if (view) {
+      const r = game.map.roomAt(me.x, me.y);
+      if (r) {
+        g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1;
+        g.strokeRect(x0 + r.gx * (cw + gap) - 1.5, y0 + r.gy * (ch + gap) - 1.5, cw + 3, ch + 3);
+      }
+    }
+    this.minimapRect = { x: x0 - 5, y: y0 - 5, w: mw + 10, h: mh + 10 };
+  }
+
+  // enemies show on the minimap when they're in a room with your team
+  visibleTo(game, me, u) {
+    const room = game.map.roomAt(u.x, u.y);
+    if (!room) return false;
+    if (room.team === me.team && room.role === 'base') return true;
+    for (const a of game.units) {
+      if (a.team !== me.team) continue;
+      if (a.type === 'ranger' && a.dead) continue;
+      if (a.type === 'creature' && a.state === 'downed') continue;
+      if (game.map.roomAt(a.x, a.y) === room) return true;
+    }
+    return false;
+  }
+
+  drawControls(g, game, me) {
+    const c = this.controls;
+    const L = c.layout;
+    if (!L.aim) return;
+    const body = me.body ? game.ents.get(me.body) : null;
+    // visibility rules
+    c.setVisible('ult', !body && me.stage >= 2 && !me.dead);
+    c.setVisible('eject', !!body && !me.dead);
+    c.setVisible('shop', game.canShop(me));
+    c.setVisible('skill', !me.dead);
+    c.setVisible('swap', !me.dead && !!me.weapons[1]);
+    c.setVisible('reload', !me.dead);
+    c.setVisible('recall', !me.dead && !body);
+    if (me.dead) return;
+    // move stick
+    const mv = c.move;
+    if (mv.id !== null) {
+      ringFill(g, mv.ox, mv.oy, L.R, 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.35)');
+      ringFill(g, mv.x - (mv.x - mv.ox - mv.vx * L.R) * 0, mv.oy + mv.vy * L.R * 0.9, 1, null, null);
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.beginPath(); g.arc(mv.ox + mv.vx * L.R * 0.85, mv.oy + mv.vy * L.R * 0.85, L.R * 0.42, 0, Math.PI * 2); g.fill();
+    } else if (!c.mouse.active) {
+      g.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 2);
+      ringFill(g, View.safe.l + 30 + L.R, View.cssH - 30 - L.R, L.R, 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.25)');
+      g.font = '16px TinyRangers'; g.textAlign = 'center';
+      text(g, 'MOVE', View.safe.l + 30 + L.R, View.cssH - 30 - L.R + 6, 'rgba(255,255,255,0.8)');
+      g.globalAlpha = 1;
+    }
+    // aim stick
+    const a = L.aim;
+    const w = me.weapons[me.active];
+    const wd = game.weapons.byId[w.def];
+    const aimActive = c.aim.id !== null;
+    const cx = aimActive ? c.aim.cx : a.x, cy = aimActive ? c.aim.cy : a.y;
+    ringFill(g, cx, cy, a.r, aimActive ? 'rgba(255,90,110,0.16)' : 'rgba(255,255,255,0.07)', aimActive ? 'rgba(255,120,140,0.7)' : 'rgba(255,255,255,0.3)');
+    g.fillStyle = aimActive ? 'rgba(255,140,150,0.85)' : 'rgba(255,255,255,0.45)';
+    g.beginPath(); g.arc(cx + c.aim.vx * a.r * 0.85, cy + c.aim.vy * a.r * 0.85, a.r * 0.4, 0, Math.PI * 2); g.fill();
+    // weapon icon in the aim stick
+    const [fw, fh] = frameSize(wd.sprite);
+    const sc = Math.min(2, (a.r * 1.0) / Math.max(fw, fh));
+    g.globalAlpha = 0.9;
+    spr(g, wd.sprite, cx - (fw * sc) / 2 + c.aim.vx * a.r * 0.85, cy - (fh * sc) / 2 + c.aim.vy * a.r * 0.85, sc);
+    g.globalAlpha = 1;
+    if (CLASSES[wd.cls].manual && !aimActive) {
+      g.font = '16px TinyRangers'; g.textAlign = 'center';
+      text(g, 'DRAG TO AIM', cx, cy + a.r + 18, '#ffc83a');
+    }
+    // buttons
+    for (const b of c.buttons) {
+      if (!c.isVisible(b.id)) continue;
+      let lbl = b.label, cd = 0, accent = '#f4efe6', ready = true, sub = '';
+      if (b.id === 'skill') {
+        if (body) {
+          const sk = SKILLS[CREATURES[body.kind].skill];
+          lbl = sk ? sk.name.split(' ').pop().toUpperCase() : 'SKILL';
+          cd = sk ? Math.max(0, body.skillCd) / sk.cd : 0;
+          accent = '#ffc83a';
+        } else { lbl = 'DODGE'; cd = me.dodgeCd / 3.2; }
+      }
+      if (b.id === 'ult') { cd = me.ultCd / 28; accent = RANGERS[me.ranger].color; }
+      if (b.id === 'reload') {
+        const s = wstats(game, me, w);
+        if (s.mag && w.ammo === 0 && w.reloading <= 0) accent = Math.floor(this.time * 4) % 2 ? '#ff5a6e' : '#ffc83a';
+        if (w.reloading > 0) cd = w.reloading / (w.reloadTotal || 1);
+      }
+      if (b.id === 'shop') accent = '#ffc83a';
+      if (b.id === 'recall' && me.recallT > 0) cd = 1 - me.recallT / 3;
+      ready = cd <= 0;
+      const pressed = c.held[b.id];
+      roundButton(g, b.x, b.y + (pressed ? 2 : 0), b.r, ready ? accent : '#7a6e99', cd, lbl);
+      if (b.id === 'skill' && !ready) {
+        g.font = '16px TinyRangers'; g.textAlign = 'center';
+        const secs = body ? Math.max(0, body.skillCd) : me.dodgeCd;
+        text(g, secs.toFixed(secs < 1 ? 1 : 0), b.x, b.y + 6, '#ffffff');
+      }
+    }
+  }
+
+  weaponPanel(g, game, me) {
+    if (me.dead) return;
+    const c = this.controls;
+    const sw = c.buttons.find((b) => b.id === 'swap');
+    if (!sw) return;
+    const x = sw.x - 150, y = Math.max(View.safe.t, 6) + 46 + 30;
+    const bx = View.cssW / 2 - 75, by = View.cssH - Math.max(View.safe.b, 6) - 46;
+    for (let i = 0; i < 2; i++) {
+      const w = me.weapons[i];
+      if (!w) continue;
+      const def = game.weapons.byId[w.def];
+      const s = wstats(game, me, w);
+      const active = i === me.active;
+      const sx = bx + i * 78, sy = by + (active ? 0 : 6);
+      g.globalAlpha = active ? 1 : 0.6;
+      panel(g, sx, sy, 72, 38, active ? '#ffc83a' : '#4a3d70');
+      const [fw, fh] = frameSize(def.sprite);
+      const sc = Math.min(2, 40 / fw, 22 / fh);
+      spr(g, def.sprite, sx + 36 - (fw * sc) / 2, sy + 14 - (fh * sc) / 2, sc);
+      g.font = '16px TinyRangers'; g.textAlign = 'center';
+      let ammo;
+      if (s.cls.energy) ammo = w.overheat > 0 ? 'HOT' : `${Math.round((w.energy / s.energyMax) * 100)}%`;
+      else if (s.cls.melee) ammo = '∞';
+      else ammo = w.reloading > 0 ? '...' : `${w.ammo}/${s.mag}`;
+      text(g, ammo, sx + 36, sy + 34, w.ammo === 0 && !s.cls.energy && !s.cls.melee ? '#ff5a6e' : '#f4efe6');
+      if (s.element) {
+        const f = Assets.frames['new_tileset/hud/elemental_effects_chance'];
+        if (f) g.drawImage(Assets.atlas, f[0] + ELEMENT_INFO[s.element].icon * 8, f[1], 8, 8, sx + 60, sy + 3, 8, 8);
+      }
+      if (w.reloading > 0) {
+        g.fillStyle = 'rgba(0,0,0,0.5)';
+        g.fillRect(sx + 3, sy + 3, 66 * (w.reloading / (w.reloadTotal || 1)), 32);
+      }
+      if (i === 1 && me.stage < 1) { g.font = '16px TinyRangers'; text(g, 'SIDE', sx + 14, sy + 12, '#a99cc8'); }
+      g.globalAlpha = 1;
+    }
+  }
+
+  announcements(g, W, H, dt) {
+    for (const a of this.announce) a.t += dt;
+    this.announce = this.announce.filter((a) => a.t < a.dur);
+    let y = H * 0.32;
+    for (const a of this.announce) {
+      const k = a.t / a.dur;
+      const pop = a.t < 0.15 ? 1 + (0.15 - a.t) * 3 : 1;
+      g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      g.save();
+      g.translate(W / 2, y);
+      g.scale(pop, pop);
+      g.font = '32px TinyRangers'; g.textAlign = 'center';
+      fitText(g, a.text, 0, 0, W * 0.8, a.color, 'center', 3);
+      if (a.small) { g.font = '16px TinyRangers'; fitText(g, a.small, 0, 24, W * 0.7, '#f4efe6'); }
+      g.restore();
+      g.globalAlpha = 1;
+      y += 56;
+    }
+  }
+
+  deathOverlay(g, me, W, H) {
+    g.fillStyle = 'rgba(20,10,30,0.45)';
+    g.fillRect(0, 0, W, H);
+    g.font = '32px TinyRangers'; g.textAlign = 'center';
+    text(g, 'RESPAWN IN', W / 2, H * 0.55, '#f4efe6', 3);
+    g.font = '48px TinyRangers';
+    text(g, String(Math.ceil(me.respawnT)), W / 2, H * 0.55 + 50, '#ffc83a', 3);
+    g.font = '16px TinyRangers';
+    text(g, 'Tap SHOP to spend gold while you wait', W / 2, H * 0.55 + 80, '#a99cc8');
+  }
+}
+
+// ---------------------------------------------------------------- drawing helpers (CSS px)
+export function spr(g, key, x, y, s = 1) {
+  const f = Assets.frames[key];
+  if (!f) return;
+  g.drawImage(Assets.atlas, f[0], f[1], f[2], f[3], Math.round(x), Math.round(y), Math.round(f[2] * s), Math.round(f[3] * s));
+}
+
+export function text(g, str, x, y, color, shadow = 2) {
+  g.fillStyle = '#1a1020';
+  g.fillText(str, x + shadow, y + shadow);
+  g.fillText(str, x - 1, y);
+  g.fillText(str, x + 1, y);
+  g.fillText(str, x, y - 1);
+  g.fillText(str, x, y + 1);
+  g.fillStyle = color;
+  g.fillText(str, x, y);
+}
+
+// Shrink text to fit a width instead of overflowing.
+export function fitText(g, str, x, y, maxW, color, align = 'center', shadow = 2) {
+  const w = g.measureText(str).width;
+  g.textAlign = align;
+  if (w > maxW) {
+    g.save();
+    const k = maxW / w;
+    const ax = align === 'left' ? x : align === 'right' ? x : x;
+    g.translate(ax, y);
+    g.scale(k, 1);
+    text(g, str, 0, 0, color, shadow);
+    g.restore();
+  } else text(g, str, x, y, color, shadow);
+}
+
+export function panel(g, x, y, w, h, border = '#4a3d70') {
+  g.fillStyle = 'rgba(18,14,32,0.82)';
+  g.fillRect(x + 2, y, w - 4, h);
+  g.fillRect(x, y + 2, w, h - 4);
+  g.fillStyle = border;
+  g.fillRect(x + 2, y, w - 4, 2);
+  g.fillRect(x + 2, y + h - 2, w - 4, 2);
+  g.fillRect(x, y + 2, 2, h - 4);
+  g.fillRect(x + w - 2, y + 2, 2, h - 4);
+}
+
+function hbar(g, x, y, w, h, ratio, color, label) {
+  ratio = Math.max(0, Math.min(1, ratio));
+  g.fillStyle = '#1a1020';
+  g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = '#3a2e55';
+  g.fillRect(x, y, w, h);
+  g.fillStyle = color;
+  g.fillRect(x, y, Math.round(w * ratio), h);
+  g.fillStyle = 'rgba(255,255,255,0.25)';
+  g.fillRect(x, y, Math.round(w * ratio), 2);
+  if (label && h >= 10) {
+    g.font = '16px TinyRangers'; g.textAlign = 'right';
+    text(g, label, x + w - 3, y + h - 1, '#ffffff', 1);
+  }
+}
+
+function ringFill(g, x, y, r, fill, stroke) {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
+}
+
+function roundButton(g, x, y, r, accent, cd, label) {
+  g.fillStyle = 'rgba(18,14,32,0.78)';
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = accent; g.lineWidth = 3;
+  g.beginPath(); g.arc(x, y, r - 1.5, 0, Math.PI * 2); g.stroke();
+  if (cd > 0) {
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath(); g.moveTo(x, y); g.arc(x, y, r - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, cd)); g.closePath(); g.fill();
+  }
+  g.font = '16px TinyRangers'; g.textAlign = 'center';
+  fitText(g, label, x, y + (cd > 0 ? -6 : 6), r * 1.8, accent);
+}
