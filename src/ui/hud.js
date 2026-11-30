@@ -20,8 +20,9 @@ export class HUD {
   }
 
   say(text, color = '#ffc83a', dur = 2.2, small = '') {
+    // one banner at a time; newer ones queue (and replace stale queued ones)
+    this.announce = this.announce.filter((a, i) => i === 0);
     this.announce.push({ text, color, t: 0, dur, small });
-    if (this.announce.length > 2) this.announce.shift();
   }
 
   onEvent(ev, game, me) {
@@ -91,7 +92,7 @@ export class HUD {
       f.life -= 1 / 60;
       if (f.life <= 0) continue;
       g.globalAlpha = Math.min(1, f.life);
-      const col = f.team === me.team ? '#8ee23a' : f.team === 'none' ? '#ffc83a' : '#ff8a8a';
+      const col = f.team === 'none' ? '#ffc83a' : f.team === 'blue' ? '#4fc3ff' : '#ff8a8a';
       fitText(g, f.text, cx, fy, W * 0.42, col);
       fy += 18;
       g.globalAlpha = 1;
@@ -135,7 +136,7 @@ export class HUD {
     text(g, String(Math.floor(me.gold)), bx + 20, by + 14, '#ffc83a');
     // stage name / body name
     g.textAlign = 'left';
-    const tag = body ? CREATURES[body.kind].name : STAGES[me.stage].name + ' ' + info.name;
+    const tag = body ? CREATURES[body.kind].name : (me.stage ? STAGES[me.stage].name + ' ' : '') + me.name;
     fitText(g, tag, bx + 60, by + 14, 110, body ? '#c8d4e8' : info.color, 'left');
   }
 
@@ -326,10 +327,10 @@ export class HUD {
   }
 
   announcements(g, W, H, dt) {
-    for (const a of this.announce) a.t += dt;
+    if (this.announce.length) this.announce[0].t += dt * (this.announce.length > 1 ? 1.6 : 1);
     this.announce = this.announce.filter((a) => a.t < a.dur);
-    let y = H * 0.32;
-    for (const a of this.announce) {
+    let y = Math.max(View.safe.t, 6) + 110;
+    for (const a of this.announce.slice(0, 1)) {
       const k = a.t / a.dur;
       const pop = a.t < 0.15 ? 1 + (0.15 - a.t) * 3 : 1;
       g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
@@ -337,8 +338,8 @@ export class HUD {
       g.translate(W / 2, y);
       g.scale(pop, pop);
       g.font = '32px TinyRangers'; g.textAlign = 'center';
-      fitText(g, a.text, 0, 0, W * 0.8, a.color, 'center', 3);
-      if (a.small) { g.font = '16px TinyRangers'; fitText(g, a.small, 0, 24, W * 0.7, '#f4efe6'); }
+      fitText(g, a.text, 0, 0, W * 0.6, a.color, 'center', 3);
+      if (a.small) { g.font = '16px TinyRangers'; fitText(g, a.small, 0, 22, W * 0.6, '#f4efe6'); }
       g.restore();
       g.globalAlpha = 1;
       y += 56;

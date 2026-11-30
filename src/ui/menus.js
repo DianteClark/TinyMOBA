@@ -509,7 +509,7 @@ export class Menus {
   }
 
   // ------------------------------------------------------------ results
-  results(game, me, won, stars) {
+  results(game, me, won, stars, online) {
     this.clear();
     const s = el('div', 'screen');
     s.style.background = 'rgba(20,14,36,.88)';
@@ -540,7 +540,7 @@ export class Menus {
     const r = el('div', 'row');
     r.style.justifyContent = 'center';
     r.appendChild(button('MENU', '', () => this.title()));
-    r.appendChild(button('PLAY AGAIN', 'gold', () => this.app.startMatch(this.app.buildBotMatch({}))));
+    r.appendChild(button(online ? 'ONLINE' : 'PLAY AGAIN', 'gold', () => (online ? this.online() : this.app.startMatch(this.app.buildBotMatch({})))));
     s.appendChild(r);
     this.mount(s);
   }

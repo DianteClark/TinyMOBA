@@ -61,8 +61,10 @@ export class WorldView {
     this.cam.y += (ty - this.cam.y) * k;
     const mw = this.game.map.w * T, mh = this.game.map.h * T;
     const hw = v.w / 2, hh = v.h / 2;
-    this.cam.x = Math.max(hw - 24, Math.min(mw - hw + 24, this.cam.x));
-    this.cam.y = Math.max(hh - 24, Math.min(mh - hh + 40, this.cam.y));
+    // let the camera drift past the map edge so a unit at the edge isn't under the controls
+    const mx = Math.min(140, hw * 0.5), my = Math.min(70, hh * 0.5);
+    this.cam.x = Math.max(hw - mx, Math.min(mw - hw + mx, this.cam.x));
+    this.cam.y = Math.max(hh - my, Math.min(mh - hh + my, this.cam.y));
   }
 
   render(dt) {

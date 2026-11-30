@@ -170,7 +170,7 @@ export class Game {
       active: 0, swapT: 0, aimX: 1, aimY: 0,
       body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
-      squad: p.squad || 'basic', input: blankInput(), cmds: [],
+      squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null,
       stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0 },
       hitH: 9,
     }));
@@ -970,6 +970,7 @@ export class Game {
   biomeShift(lane) {
     const roomsXY = LANE_ROOMS[lane].slice(1, -1);
     const pairs = {};
+    const changed = [];
     for (const [gx, gy] of roomsXY) {
       const room = this.map.room(gx, gy);
       const k = Math.min(gx, 4 - gx);
@@ -980,6 +981,7 @@ export class Game {
       }
       const towerEnt = this.units.find((u) => u.type === 'tower' && u.room === room.id);
       this.map.reshapeRoom(room, pairs[k].biome, pairs[k].seed);
+      changed.push({ id: room.id, biome: pairs[k].biome, seed: pairs[k].seed });
       if (towerEnt && room.tower) {
         towerEnt.x = room.tower.x; towerEnt.y = room.tower.y + 8;
         if (!towerEnt.dead) this.map.tiles[this.map.idx(Math.floor(room.tower.x / T), Math.floor(room.tower.y / T))] = 2;
@@ -989,7 +991,7 @@ export class Game {
     this.computeLanePaths();
     for (const c of this.creatures) if (c.path && c.lane === lane) { c.path = this.lanePaths[c.team + c.lane]; c.pathI = nearestIndex(c.path, c.x, c.y); }
     for (const u of this.units) if (u.type === 'ranger' || u.type === 'creature') unstick(this, u);
-    this.emit({ t: 'shift', lane });
+    this.emit({ t: 'shift', lane, rooms: changed });
     this.addFeed(`The ${lane === 'top' ? 'top' : 'bottom'} lane shifted biomes!`, 'none');
   }
 

@@ -1,0 +1,235 @@
+// Online lobby: host a game with an invite code, or join one.
+
+import { el, sprite } from './menus.js';
+import { anim } from '../core/assets.js';
+import { sfx } from '../core/audio.js';
+import { RANGERS, RANGER_IDS, STAGES } from '../data/rangers.js';
+import { DIFFICULTY, pickBotLoadout } from '../game/bot.js';
+import { RNG } from '../game/rng.js';
+import { loadPeer, makeCode, NetHost, NetGuest } from '../net/net.js';
+
+function btn(label, cls, fn) {
+  const b = el('button', 'px-btn ' + (cls || ''), label);
+  b.addEventListener('click', (e) => { e.stopPropagation(); sfx('ui'); fn(); });
+  return b;
+}
+
+export class OnlineUI {
+  constructor(app) {
+    this.app = app;
+    this.menus = app.menus;
+    this.net = null;
+  }
+
+  get p() { return this.app.profile; }
+
+  myInfo() {
+    const lo = this.p.loadout;
+    return { name: this.p.name || 'Ranger', ranger: lo.ranger, loadout: [lo.primary, lo.sidearm], squad: lo.squad, lane: lo.lane };
+  }
+
+  menu() {
+    this.leave();
+    const s = el('div', 'screen solid');
+    s.appendChild(this.menus.topbar('PLAY ONLINE', () => this.menus.title()));
+    const body = el('div', 'row grow');
+    body.style.alignItems = 'stretch';
+    const host = el('div', 'px-panel col grow');
+    host.style.padding = '14px';
+    host.appendChild(el('div', 't24 gold-t', 'HOST'));
+    host.appendChild(el('div', 't16', 'Get a 5-letter code and send it to friends. Empty seats are filled with bots.'));
+    host.appendChild(el('div', 'grow'));
+    host.appendChild(btn('HOST A GAME', 'gold', () => this.host()));
+    body.appendChild(host);
+    const join = el('div', 'px-panel col grow');
+    join.style.padding = '14px';
+    join.appendChild(el('div', 't24 gold-t', 'JOIN'));
+    join.appendChild(el('div', 't16', 'Type the code your friend sees on their screen.'));
+    const inp = el('input', 'px-in');
+    inp.maxLength = 5;
+    inp.autocapitalize = 'characters';
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.placeholder = 'CODE';
+    inp.style.fontSize = '32px'; inp.style.textAlign = 'center'; inp.style.letterSpacing = '6px';
+    inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    join.appendChild(inp);
+    join.appendChild(el('div', 'grow'));
+    join.appendChild(btn('JOIN', 'gold', () => { if (inp.value.length === 5) this.join(inp.value); else this.menus.toast('Codes are 5 characters'); }));
+    body.appendChild(join);
+    s.appendChild(body);
+    s.appendChild(el('div', 't16 dim', 'Online play needs an internet connection. Keep the app open: if the host leaves, the match ends.'));
+    this.menus.mount(s);
+  }
+
+  leave() {
+    if (this.net) { this.net.close(); this.net = null; }
+  }
+
+  status(title, text, back) {
+    const s = el('div', 'screen solid');
+    s.appendChild(this.menus.topbar(title, back || (() => this.menu())));
+    const box = el('div', 'col grow');
+    box.style.alignItems = 'center'; box.style.justifyContent = 'center';
+    box.appendChild(el('div', 't24', text));
+    this.menus.mount(s.appendChild(box) && s);
+  }
+
+  // ------------------------------------------------------------ host
+  async host() {
+    this.status('HOSTING', 'Opening a room…');
+    let Peer;
+    try { Peer = await loadPeer(); } catch (e) { this.status('OFFLINE', e.message); return; }
+    const code = makeCode();
+    this.difficulty = this.p.settings.difficulty;
+    this.slots = [{ kind: 'host', team: 'blue', info: this.myInfo() }];
+    this.net = new NetHost(Peer, code, {
+      onOpen: () => this.hostLobby(),
+      onError: (e) => this.status('ERROR', e.type === 'unavailable-id' ? 'Code clash, try again' : (e.message || 'Connection problem')),
+      onJoin: (c) => {
+        const blue = this.slots.filter((s) => s.team === 'blue').length;
+        const red = this.slots.filter((s) => s.team === 'red').length;
+        this.slots.push({ kind: 'guest', team: red < blue ? 'red' : blue < 3 ? 'blue' : 'red', info: c.info, peer: c.conn.peer });
+        sfx('convert');
+        this.hostLobby();
+      },
+      onLeave: (c) => {
+        this.slots = this.slots.filter((s) => s.peer !== c.conn.peer);
+        if (!this.app.match) this.hostLobby();
+        else this.app.match.hud.say(`${c.info ? c.info.name : 'A player'} left`, '#ff8a8a', 2, 'A bot took over');
+      },
+    });
+    this.code = code;
+  }
+
+  hostLobby() {
+    if (this.app.match) return;
+    const s = el('div', 'screen solid');
+    s.appendChild(this.menus.topbar('YOUR ROOM', () => { this.leave(); this.menu(); }));
+    const body = el('div', 'row grow');
+    body.style.alignItems = 'stretch';
+    const left = el('div', 'col');
+    left.style.width = '230px';
+    left.appendChild(el('div', 't16 dim', 'INVITE CODE'));
+    left.appendChild(el('div', 'lobby-code', this.code));
+    const link = `${location.origin}${location.pathname}?join=${this.code}`;
+    left.appendChild(btn('SHARE INVITE', '', async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'TinyMOBA', text: `Join my TinyMOBA game! Code ${this.code}`, url: link });
+        else { await navigator.clipboard.writeText(link); this.menus.toast('Invite link copied'); }
+      } catch (e) { /* cancelled */ }
+    }));
+    left.appendChild(el('div', 't16 dim', 'BOTS'));
+    const keys = Object.keys(DIFFICULTY);
+    const db = btn(`${DIFFICULTY[this.difficulty].name.toUpperCase()} ▶`, '', () => {
+      this.difficulty = keys[(keys.indexOf(this.difficulty) + 1) % keys.length];
+      db.textContent = `${DIFFICULTY[this.difficulty].name.toUpperCase()} ▶`;
+      this.hostLobby();
+    });
+    left.appendChild(db);
+    left.appendChild(el('div', 'grow'));
+    left.appendChild(btn('START', 'gold big', () => this.hostStart()));
+    body.appendChild(left);
+    body.appendChild(this.teamLists(true));
+    s.appendChild(body);
+    this.menus.mount(s);
+    this.broadcastLobby();
+  }
+
+  lobbyState() {
+    return { code: this.code, difficulty: this.difficulty, slots: this.slots.map((s) => ({ kind: s.kind, team: s.team, name: s.info ? s.info.name : '?', ranger: s.info ? s.info.ranger : 'grey', peer: s.peer || null })) };
+  }
+
+  broadcastLobby() { if (this.net && this.net.lobby) this.net.lobby(this.lobbyState()); }
+
+  teamLists(editable, state) {
+    const st = state || this.lobbyState();
+    const wrap = el('div', 'row grow');
+    wrap.style.alignItems = 'stretch';
+    for (const team of ['blue', 'red']) {
+      const col = el('div', 'px-panel col grow');
+      col.style.padding = '10px';
+      col.appendChild(el('div', 't24', `<span style="color:${team === 'blue' ? '#4fc3ff' : '#ff5a6e'}">${team === 'blue' ? 'BLUE' : 'RED'}</span>`));
+      const members = st.slots.filter((s) => s.team === team);
+      for (let i = 0; i < 3; i++) {
+        const m = members[i];
+        const row = el('div', 'wslot px-panel');
+        if (m) {
+          row.appendChild(sprite(anim(STAGES[0].dir(RANGERS[m.ranger].folder), 'idle'), 1, { box: [28, 28] }));
+          row.appendChild(el('div', 'wn clip grow', `${m.name}${m.kind === 'host' ? ' <span class="gold-t">(host)</span>' : ''}`));
+          if (editable) {
+            row.addEventListener('click', () => {
+              const slot = this.slots.find((s) => (s.peer || null) === m.peer && s.kind === m.kind);
+              const other = team === 'blue' ? 'red' : 'blue';
+              if (this.slots.filter((s) => s.team === other).length >= 3) { this.menus.toast('That team is full'); return; }
+              slot.team = other; sfx('ui'); this.hostLobby();
+            });
+          }
+        } else {
+          row.appendChild(el('div', 'wt grow', `Bot · ${DIFFICULTY[st.difficulty || 'ranger'].name}`));
+        }
+        col.appendChild(row);
+      }
+      wrap.appendChild(col);
+    }
+    return wrap;
+  }
+
+  hostStart() {
+    const rng = new RNG((Math.random() * 1e9) | 0);
+    const players = [];
+    const lanes = ['top', 'bot', 'jungle'];
+    const used = new Set();
+    for (const team of ['blue', 'red']) {
+      const members = this.slots.filter((s) => s.team === team);
+      const takenLanes = new Set();
+      for (const m of members) {
+        let lane = m.info.lane;
+        if (takenLanes.has(lane)) lane = lanes.find((l) => !takenLanes.has(l)) || lane;
+        takenLanes.add(lane);
+        used.add(m.info.name);
+        players.push({ slot: players.length, team, human: m.kind === 'host', netPeer: m.peer || null, ranger: m.info.ranger, loadout: m.info.loadout, squad: m.info.squad, lane, name: m.info.name });
+      }
+      for (let i = members.length; i < 3; i++) {
+        const lane = lanes.find((l) => !takenLanes.has(l)) || 'top';
+        takenLanes.add(lane);
+        const pers = lane === 'jungle' ? rng.pick(['hunter', 'roamer']) : rng.pick(['pusher', 'poke', 'anchor', 'brawler']);
+        players.push({ slot: players.length, team, name: this.app.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: this.difficulty, personality: pers }, lane, squad: 'basic', loadout: pickBotLoadout({ weapons: this.app.weapons }, pers, rng) });
+      }
+    }
+    const wire = { seed: (Math.random() * 1e9) | 0, baseBiome: rng.pick(['forest', 'autumn', 'snow', 'jungle']), players };
+    const match = this.app.startMatch({ ...wire, weapons: this.app.weapons, net: this.net, online: true, noTips: true });
+    this.net.start(wire, match.game);
+  }
+
+  // ------------------------------------------------------------ guest
+  async join(code) {
+    this.status('JOINING', `Looking for ${code}…`);
+    let Peer;
+    try { Peer = await loadPeer(); } catch (e) { this.status('OFFLINE', e.message); return; }
+    this.net = new NetGuest(Peer, code, this.myInfo(), {
+      onConnected: () => this.status('JOINED', 'Waiting for the host to start…'),
+      onLobby: (state) => this.guestLobby(state),
+      onError: (e) => { if (!this.app.match) this.status('NO LUCK', e.message || 'Could not connect'); },
+      onClose: () => {
+        if (this.app.match && this.app.match.cfg.net === this.net) { this.app.quitMatch(); this.menus.toast('The host left the game'); }
+        else if (!this.app.match) this.status('DISCONNECTED', 'The room closed');
+      },
+      onStart: (cfg, meId) => {
+        const match = this.app.startMatch({ ...cfg, weapons: this.app.weapons, remote: true, net: this.net, meId, online: true, noTips: true });
+        this.net.game = match.game;
+      },
+    });
+  }
+
+  guestLobby(state) {
+    if (this.app.match) return;
+    const s = el('div', 'screen solid');
+    s.appendChild(this.menus.topbar(`ROOM ${state.code}`, () => { this.leave(); this.menu(); }));
+    s.appendChild(el('div', 't16 dim', 'Waiting for the host to start the match…'));
+    const lists = this.teamLists(false, state);
+    lists.style.marginTop = '8px';
+    s.appendChild(lists);
+    this.menus.mount(s);
+  }
+}

@@ -12,6 +12,7 @@ import { pickBotLoadout, PERSONALITIES } from './game/bot.js';
 import { RNG } from './game/rng.js';
 import { Menus } from './ui/menus.js';
 import { Shop } from './ui/shop.js';
+import { OnlineUI } from './ui/online.js';
 
 export class App {
   constructor() {
@@ -25,6 +26,8 @@ export class App {
     this.last = performance.now();
     this.menus = new Menus(this);
     this.shop = new Shop(this);
+    this.onlineUI = new OnlineUI(this);
+    this.onlineMenu = () => this.onlineUI.menu();
     this.bgMatch = null;
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -60,11 +63,20 @@ export class App {
   }
 
   // Build a full player list for a vs-bots match.
+  botName(rng, used) {
+    const names = ['Pip', 'Mossy', 'Bolt', 'Cinder', 'Juno', 'Rook', 'Tango', 'Skip', 'Nibs', 'Dusty', 'Kiwi', 'Hex', 'Pebble', 'Moxie', 'Zap', 'Fern', 'Rusty', 'Echo', 'Biscuit', 'Nova', 'Sprocket', 'Tiko', 'Gus', 'Lumen'];
+    let n;
+    do { n = rng.pick(names); } while (used.has(n));
+    used.add(n);
+    return n;
+  }
+
   buildBotMatch(opts = {}) {
     const rng = new RNG((Math.random() * 1e9) | 0);
     const p = this.profile;
     const diff = opts.difficulty || p.settings.difficulty;
     const players = [];
+    const used = new Set([p.name]);
     const myLane = p.loadout.lane;
     const lanes = ['top', 'bot', 'jungle'];
     const otherLanes = lanes.filter((l) => l !== myLane);
@@ -74,12 +86,12 @@ export class App {
     for (let i = 0; i < allyCount; i++) {
       const lane = otherLanes[i % otherLanes.length];
       const pers = persForLane(lane);
-      players.push({ slot: players.length, team: 'blue', ranger: rng.pick(RANGER_IDS), bot: { difficulty: opts.allyDifficulty || diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'pups', 'goblins', 'vikings']) });
+      players.push({ slot: players.length, team: 'blue', name: this.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: opts.allyDifficulty || diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'pups', 'goblins', 'vikings']) });
     }
     for (let i = 0; i < (opts.size || 3); i++) {
       const lane = lanes[i % 3];
       const pers = persForLane(lane);
-      players.push({ slot: players.length, team: 'red', ranger: rng.pick(RANGER_IDS), bot: { difficulty: diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'bones', 'finches', 'pumpkin', 'goblins']) });
+      players.push({ slot: players.length, team: 'red', name: this.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'bones', 'finches', 'pumpkin', 'goblins']) });
     }
     const seed = (Math.random() * 1e9) | 0;
     const cfg = { seed, weapons: this.weapons, players, baseBiome: rng.pick(['forest', 'autumn', 'snow', 'jungle']) };
@@ -96,6 +108,7 @@ export class App {
     this.controls.releaseAll();
     this.match = new Match(this, cfg);
     if (!this.profile.seenTutorial && !cfg.noTips) this.menus.showTips();
+    return this.match;
   }
 
   onMatchEnd(match) {
@@ -117,7 +130,8 @@ export class App {
       p.stats.bodies += me.stats.bodies;
       this.save();
     }
-    this.menus.results(game, me, won, stars);
+    this.menus.results(game, me, won, stars, !!match.cfg.online);
+    if (match.cfg.net) { match.cfg.net.close(); this.onlineUI.net = null; }
     this.match = null;
   }
 

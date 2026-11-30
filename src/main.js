@@ -28,7 +28,10 @@ async function boot() {
     if (q.has('bots')) { m.brains = []; const { BotBrain } = await import('./game/bot.js'); for (const r of m.game.rangers) if (r.bot) m.brains.push(new BotBrain(m.game, r, r.bot.difficulty, r.bot.personality)); }
     const ff = +(q.get('ff') || 0);
     for (let i = 0; i < ff * 30; i++) { for (const e of m.game.ents.values()) { e.ox = e.x; e.oy = e.y; } for (const b of m.brains) b.update(1 / 30); m.game.step(1 / 30); m.drainEvents(); }
-  } else app.menus.title();
+  } else {
+    app.menus.title();
+    if (q.has('join')) app.onlineUI.join(q.get('join').toUpperCase().slice(0, 5));
+  }
   window.__ready = true;
 }
 boot();
