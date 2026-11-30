@@ -283,3 +283,8 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 
 .settings-grid { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; align-items: center; }
 .settings-grid .section-label { margin: 0; }
+
+/* what's new */
+.news { width: min(560px, 92vw); max-height: calc(100vh - var(--sat) - var(--sab) - 24px); display: flex; flex-direction: column; gap: 8px; }
+.news-list { gap: 6px; min-height: 0; }
+.news-item { font-size: 24px; line-height: 26px; }

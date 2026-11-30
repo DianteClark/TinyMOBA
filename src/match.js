@@ -7,7 +7,7 @@ import { WorldView } from './ui/world.js';
 import { FX } from './ui/fx.js';
 import { HUD } from './ui/hud.js';
 import { View, viewArt } from './core/view.js';
-import { sfx, playMusic } from './core/audio.js';
+import { sfx, playMusic, ambience } from './core/audio.js';
 
 export class Match {
   constructor(app, cfg) {
@@ -75,6 +75,21 @@ export class Match {
     } else if (this.cfg.remote) {
       this.cfg.net.interpolate(this.world);
       this.drainEvents();
+    }
+    this.ambT = (this.ambT || 0) - dt;
+    if (this.ambT <= 0 && me && this.app.match === this) {
+      this.ambT = 0.25;
+      const u = game.rangerUnit(me);
+      const room = game.map.roomAt(u.x, u.y);
+      const b = room ? room.biome : null;
+      const bed = !b ? 'wind' : b === 'volcano' ? 'rumble' : b === 'reef' ? 'surf' : ['snow', 'crystal', 'dunes', 'canyon'].includes(b) ? 'wind' : 'air';
+      let fire = 0;
+      for (const p of game.map.props) {
+        if (!p.glow) continue;
+        const d = Math.hypot(p.x - u.x, p.y - u.y);
+        if (d < 110) fire = Math.max(fire, (1 - d / 110) * (p.big ? 1 : 0.6));
+      }
+      ambience(game.over ? null : bed, game.over ? 0 : fire);
     }
     if (!this.lateMusic && game.time > 600) { this.lateMusic = true; if (this.app.match === this) playMusic('music_late'); }
     this.fx.update(dt);

@@ -640,6 +640,13 @@ export class WorldView {
     if (!channeling) label(g, isMinion ? 'CONVERT' : 'RIDE', c.x, topY - 4 + bob, '#ffc83a');
     if (channeling) {
       const p = me.capture.t / (me.capture.need || 1);
+      // tether of light pulling the creature in
+      const [mx, my] = this.pos(me);
+      g.strokeStyle = '#ffc83a'; g.lineWidth = 1; g.globalAlpha = 0.6 + 0.3 * Math.sin(this.time * 20);
+      g.setLineDash([2, 3]); g.lineDashOffset = -this.time * 30;
+      g.beginPath(); g.moveTo(mx, my - 8); g.lineTo(c.x, c.y - 6); g.stroke();
+      g.setLineDash([]); g.globalAlpha = 1;
+      if (Math.random() < 0.5) this.fx.parts.push({ x: c.x + (Math.random() - 0.5) * c.r * 2, y: c.y - 2, vx: 0, vy: -30 - Math.random() * 20, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffc83a' : '#fff3b0', size: 1, drag: 1 });
       g.strokeStyle = '#1a1020'; g.lineWidth = 3;
       g.beginPath(); g.arc(c.x, c.y - 6, c.r + 6, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = '#ffc83a'; g.lineWidth = 2;
@@ -649,9 +656,17 @@ export class WorldView {
 
   drawTower(g, t, x, y) {
     if (t.dead) {
-      g.globalAlpha = 0.8;
+      // broken dais and stump
+      g.fillStyle = 'rgba(20,12,34,0.35)';
+      g.beginPath(); g.ellipse(x + 4, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#6e7286';
+      g.beginPath(); g.ellipse(x + 4, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#3a3448';
+      g.fillRect(x - 4, y - 4, 3, 1); g.fillRect(x + 8, y, 4, 1); g.fillRect(x + 2, y + 3, 2, 1);
+      g.globalAlpha = 0.85;
       drawTileFrame(g, TOWER_FRAMES[t.team][0], x - 8, y - 18, 16, 16, 32);
       g.globalAlpha = 1;
+      if (Math.random() < 0.08) this.fx.parts.push({ x: x + (Math.random() - 0.5) * 10, y: y - 8, vx: 2, vy: -12, life: 1.2, max: 1.2, color: 'rgba(120,110,130,0.7)', size: 2, drag: 0.5 });
       return;
     }
     const fr = TOWER_FRAMES[t.team];

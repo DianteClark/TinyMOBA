@@ -202,3 +202,46 @@ export function sfx(name, opt = {}) {
     default: break;
   }
 }
+
+// ---------------------------------------------------------------- ambience
+// Two synthesized loops under the music: a biome bed (wind, rumble, surf)
+// and a fire crackle that swells near torches, campfires and lava.
+const BEDS = {
+  wind: { type: 'lowpass', f: 520, q: 0.7, g: 0.09 },
+  rumble: { type: 'lowpass', f: 140, q: 1.2, g: 0.22 },
+  surf: { type: 'bandpass', f: 700, q: 0.6, g: 0.07 },
+  air: { type: 'lowpass', f: 320, q: 0.7, g: 0.035 },
+};
+let amb = null;
+function noiseBuffer(sparse) {
+  const len = ctx.sampleRate * 2;
+  const b = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    if (sparse) d[i] = Math.random() < 0.0022 ? (Math.random() * 2 - 1) * (0.4 + Math.random() * 0.6) : d[i - 1] * 0.6 || 0;
+    else { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6; }
+  }
+  return b;
+}
+function loopThrough(buf, filter) {
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+  const g = ctx.createGain(); g.gain.value = 0;
+  src.connect(filter); filter.connect(g); g.connect(sfxBus);
+  src.start();
+  return g;
+}
+export function ambience(kind, fire = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (!amb) {
+    const bedF = ctx.createBiquadFilter();
+    const crF = ctx.createBiquadFilter(); crF.type = 'highpass'; crF.frequency.value = 1200;
+    amb = { kind: null, bedF, bed: loopThrough(noiseBuffer(false), bedF), crackle: loopThrough(noiseBuffer(true), crF) };
+  }
+  const t = ctx.currentTime;
+  const spec = BEDS[kind];
+  if (kind !== amb.kind && spec) { amb.bedF.type = spec.type; amb.bedF.frequency.setTargetAtTime(spec.f, t, 0.5); amb.bedF.Q.value = spec.q; }
+  amb.kind = kind;
+  amb.bed.gain.setTargetAtTime(spec ? spec.g : 0, t, 0.8);
+  amb.crackle.gain.setTargetAtTime(Math.max(0, Math.min(1, fire)) * 0.35, t, 0.3);
+}

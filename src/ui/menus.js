@@ -10,6 +10,19 @@ import { DIFFICULTY } from '../game/bot.js';
 import { exportCode, importCode } from '../core/storage.js';
 
 // ---------------------------------------------------------------- helpers
+const NEWS = {
+  id: '2.0',
+  title: "WHAT'S NEW",
+  items: [
+    ['Living rooms.', 'Every biome is dressed with its own plants, ruins, crystals and coral, lit by torches and campfires, with weather drifting through.'],
+    ['Towers hold the lane.', 'Towers now stand on the path, so no route through their room avoids them. Outer, then inner, then the Tiny House.'],
+    ['Captures stick.', 'Minions you convert fight for you until they drop. No more turncoats.'],
+    ['New upgrade machine.', 'Tap an upgrade to read it, then BUY. Your gold ticking up no longer interrupts you.'],
+    ['Feel.', 'Muzzle flashes, shell casings, hit sparks, freeze-frames on big hits, and towers that come down in a heap.'],
+    ['Smoother.', 'Units no longer get wedged on walls, bots path around scenery, and big scenery blocks bullets.'],
+  ],
+};
+
 export function el(tag, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -133,6 +146,24 @@ export class Menus {
     const foot = el('div', 'title-foot', this.installHint());
     s.appendChild(foot);
     this.mount(s);
+    if (this.p.seenNews !== NEWS.id) {
+      if ((this.p.stats && this.p.stats.matches > 0) || this.p.seenTutorial) setTimeout(() => this.whatsNew(), 400);
+      else { this.p.seenNews = NEWS.id; this.app.save(); } // brand-new players don't need a changelog
+    }
+  }
+
+  whatsNew() {
+    if (!this.root.querySelector('.title')) return;
+    sfx('open');
+    const wrap = el('div', 'modal-wrap');
+    const m = el('div', 'modal px-panel news');
+    m.appendChild(el('h3', '', NEWS.title));
+    const list = el('div', 'col scroll news-list');
+    for (const [head, body] of NEWS.items) list.appendChild(el('div', 'news-item', `<span class="gold-t">${head}</span> ${body}`));
+    m.appendChild(list);
+    m.appendChild(button('LET\'S GO', 'gold', () => { sfx('close'); wrap.remove(); this.p.seenNews = NEWS.id; this.app.save(); }));
+    wrap.appendChild(m);
+    this.root.appendChild(wrap);
   }
 
   installHint() {

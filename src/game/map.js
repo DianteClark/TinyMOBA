@@ -240,6 +240,32 @@ export class GameMap {
         this.addProp(r, { x: m.x, y: m.y + 4, anim: 'campfire', w, tall: h, r: 8, glow: '255,170,80', phase: rng.next() * 3, big: true });
       }
     }
+    // break up the perimeter: the odd tree / rock / crystal rising out of the wall line
+    if (dec) {
+      const tall = dec.props.flatMap((gname) => DECO.groups[gname] || []).filter((k) => DECO.frames[k][2] <= 34 && DECO.frames[k][3] >= 20);
+      if (tall.length) {
+        let last = -9;
+        for (let x = 2; x < RW - 2; x++) {
+          const tx = r.x0 + x, ty = r.y0;
+          if (this.get(tx, ty) !== WALL || x - last < 4 || rng.next() > 0.22) continue;
+          const key = tall[rng.int(tall.length)];
+          const [, , w, h] = DECO.frames[key];
+          this.addProp(r, { x: tx * T + T / 2, y: ty * T + T + 2, deco: key, w, tall: h, r: 0, solid: false, flip: rng.next() < 0.5, sway: /^(palm|kelp|pine|snowpine|coral|bluebush)/.test(key) });
+          last = x;
+        }
+        for (const x of [0, RW - 1]) {
+          let lastY = -9;
+          for (let y = 2; y < RH - 2; y++) {
+            const tx = r.x0 + x, ty = r.y0 + y;
+            if (this.get(tx, ty) !== WALL || y - lastY < 4 || rng.next() > 0.18) continue;
+            const key = tall[rng.int(tall.length)];
+            const [, , w, h] = DECO.frames[key];
+            this.addProp(r, { x: tx * T + T / 2, y: ty * T + T + 2, deco: key, w, tall: h, r: 0, solid: false, flip: rng.next() < 0.5 });
+            lastY = y;
+          }
+        }
+      }
+    }
     // team banners flank the core plaza
     if (r.role === 'base') {
       const g = DECO.groups[r.team === 'blue' ? 'banner_blue' : 'banner_red'];

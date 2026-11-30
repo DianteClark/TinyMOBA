@@ -6,6 +6,7 @@ import { RANGERS, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
 import { CLASSES, ELEMENT_INFO } from '../data/weapons.js';
 import { CREATURES, SKILLS, TIER_INFO } from '../data/creatures.js';
 import { T, GX, GY } from '../game/map.js';
+import { BIOMES } from '../data/biomes.js';
 import { wstats } from '../game/combat.js';
 import { MATCH_LEN } from '../game/game.js';
 
@@ -160,7 +161,7 @@ export class HUD {
     const sc = cw / (22 * T);
     for (const r of game.map.rooms) {
       const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
-      g.fillStyle = r.role === 'base' ? (r.team === 'blue' ? '#1f4f6a' : '#6a1f33') : '#3a2e55';
+      g.fillStyle = r.role === 'base' ? (r.team === 'blue' ? '#1f4f6a' : '#6a1f33') : mixHex(BIOMES[r.biome]?.tint || '#3a2e55', '#2a2040', 0.72);
       if (game.shiftWarn && r.lane === game.shiftWarn.lane && r.role !== 'base' && Math.floor(this.time * 4) % 2) g.fillStyle = '#7a6020';
       g.fillRect(rx, ry, cw, ch);
     }
@@ -183,8 +184,15 @@ export class HUD {
       g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
     };
     for (const u of game.units) {
-      if (u.type === 'tower' && !u.dead) dot(u.x, u.y, TEAM_C[u.team], 4);
-      else if (u.type === 'creature' && u.state !== 'downed') {
+      if (u.type === 'tower' || u.type === 'core') {
+        const r = game.map.roomAt(u.x, u.y); if (!r) continue;
+        const px = Math.round(x0 + r.gx * (cw + gap) + ((u.x / T - r.x0) / 22) * cw), py = Math.round(y0 + r.gy * (ch + gap) + ((u.y / T - r.y0) / 14) * ch);
+        if (u.dead || u.hp <= 0) { g.fillStyle = 'rgba(200,190,220,0.5)'; g.fillRect(px - 2, py - 2, 1, 1); g.fillRect(px + 1, py - 2, 1, 1); g.fillRect(px - 1, py - 1, 2, 2); g.fillRect(px - 2, py + 1, 1, 1); g.fillRect(px + 1, py + 1, 1, 1); continue; }
+        const sz = u.type === 'core' ? 5 : 4;
+        if (u.shielded) { g.fillStyle = '#bfe9ff'; g.fillRect(px - sz / 2 - 1, py - sz / 2 - 1, sz + 2, sz + 2); }
+        g.fillStyle = '#120e20'; g.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+        g.fillStyle = TEAM_C[u.team]; g.fillRect(px - sz / 2 + 1, py - sz / 2 + 1, sz - 2, sz - 2);
+      } else if (u.type === 'creature' && u.state !== 'downed') {
         if (u.role === 'jungle' && !u.rider) dot(u.x, u.y, u.tier === 'boss' ? '#c46cff' : '#e8c050', u.tier === 'boss' ? 4 : 2);
         else if (!u.rider && (u.team === me.team || this.visibleTo(game, me, u))) dot(u.x, u.y, TEAM_C[u.team], 2);
       }
@@ -496,4 +504,15 @@ function roundButton(g, x, y, r, accent, cd, label, opts = {}) {
   }
   g.font = '24px BoldPixels'; g.textAlign = 'center';
   fitText(g, label, x, y + (cd > 0 ? -2 : 8), r * 1.6, gold ? '#fff4d8' : accent);
+}
+
+const mixCache = new Map();
+function mixHex(a, b, k) {
+  const key = a + b + k;
+  if (mixCache.has(key)) return mixCache.get(key);
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (sh) => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k);
+  const out = `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+  mixCache.set(key, out);
+  return out;
 }

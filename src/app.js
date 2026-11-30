@@ -2,7 +2,7 @@
 
 import { View } from './core/view.js';
 import { Controls } from './core/input.js';
-import { initAudio, setSound, sfx, playMusic } from './core/audio.js';
+import { initAudio, setSound, sfx, playMusic, ambience } from './core/audio.js';
 import { Assets } from './core/assets.js';
 import { buildWeaponCatalog } from './data/weapons.js';
 import { RANGER_IDS } from './data/rangers.js';
@@ -139,6 +139,7 @@ export class App {
     this.shop.close();
     const won = me && game.winner === me.team;
     playMusic(null);
+    ambience(null);
     sfx(won ? 'win' : 'lose');
     const p = this.profile;
     let stars = 0;
@@ -158,6 +159,7 @@ export class App {
   }
 
   quitMatch() {
+    ambience(null);
     this.keepAwake(false);
     if (this.match && this.match.cfg.net) this.match.cfg.net.close();
     this.match = null;
