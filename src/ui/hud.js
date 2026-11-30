@@ -59,10 +59,20 @@ export class HUD {
     if (me.dead) this.deathOverlay(g, me, W, H);
     // online guest: the host stopped sending (their phone slept or the connection hiccuped)
     const net = this.netGuest;
-    if (net && !game.over && net.lastSnapAt && performance.now() - net.lastSnapAt > 1500) {
+    if (net && !game.over && (net.reconnecting > 0 || (net.lastSnapAt && performance.now() - net.lastSnapAt > 1500))) {
       g.font = '24px BoldPixels'; g.textAlign = 'center';
-      g.fillStyle = 'rgba(18,14,32,0.7)'; g.fillRect(W / 2 - 150, H * 0.3 - 20, 300, 30);
-      text(g, 'Waiting for host…', W / 2, H * 0.3, '#ffc83a');
+      g.fillStyle = 'rgba(18,14,32,0.7)'; g.fillRect(W / 2 - 170, H * 0.3 - 20, 340, 30);
+      text(g, net.reconnecting > 0 ? `Reconnecting… ${Math.ceil(net.reconnecting)}s` : 'Waiting for host…', W / 2, H * 0.3, '#ffc83a');
+    }
+    if (this.fps) {
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
+      text(g, `${this.fps.avg} fps (low ${this.fps.low})`, W / 2 - 60, Math.max(s.t, 6) + 54, this.fps.avg >= 55 ? '#8ee23a' : this.fps.avg >= 40 ? '#ffc83a' : '#ff5a6e', 1);
+    }
+    // connection quality under the timer
+    if (net && net.ping) {
+      const p = Math.round(net.ping);
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
+      text(g, `${p}ms`, W / 2 + 92, Math.max(s.t, 6) + 54, p < 90 ? '#8ee23a' : p < 180 ? '#ffc83a' : '#ff5a6e', 1);
     }
   }
 
@@ -355,7 +365,7 @@ export class HUD {
   announcements(g, W, H, dt) {
     if (this.announce.length) this.announce[0].t += dt * (this.announce.length > 1 ? 1.6 : 1);
     this.announce = this.announce.filter((a) => a.t < a.dur);
-    let y = Math.max(View.safe.t, 6) + 110;
+    let y = Math.max(View.safe.t, 6) + 110 + (this.annOffset || 0);
     for (const a of this.announce.slice(0, 1)) {
       const k = a.t / a.dur;
       const pop = a.t < 0.15 ? 1 + (0.15 - a.t) * 3 : 1;

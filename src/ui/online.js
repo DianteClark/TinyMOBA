@@ -104,6 +104,14 @@ export class OnlineUI {
         m.brains.push(new BotBrain(m.game, r, r.bot.difficulty, r.bot.personality));
         m.game.addFeed(`${r.name} disconnected. A bot took over`, 'none');
       },
+      onRejoin: (r) => {
+        const m = this.app.match;
+        if (!m) return;
+        m.brains = m.brains.filter((b) => b.r !== r);
+        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
+        m.game.addFeed(`${r.name} is back`, 'none');
+      },
+      onChat: (id, k) => { if (this.app.match) this.app.match.showChat(id, k); },
     });
     this.code = code;
   }
@@ -218,8 +226,10 @@ export class OnlineUI {
       onConnected: () => { if (!this.failed) this.status('JOINED', 'Waiting for the host to start…'); },
       onLobby: (state) => this.guestLobby(state),
       onError: (e) => { if (!this.app.match) { this.failed = true; this.status('NO LUCK', e.message || 'Could not connect'); } },
+      onRejoined: () => { if (this.app.match) { this.app.match.hud.say('RECONNECTED', '#8ee23a', 1.6); } },
+      onChat: (id, k) => { if (this.app.match) this.app.match.showChat(id, k); },
       onClose: () => {
-        if (this.app.match && this.app.match.cfg.net === this.net) { this.app.quitMatch(); this.menus.toast('The host left the game'); }
+        if (this.app.match && this.app.match.cfg.net === this.net) { this.app.quitMatch(); this.menus.toast('Lost the connection to the host'); }
         else if (!this.app.match && !this.failed) this.status('DISCONNECTED', 'The room closed');
       },
       onStart: (cfg, meId) => {

@@ -8,12 +8,19 @@ import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons
 import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
 import { DIFFICULTY } from '../game/bot.js';
 import { exportCode, importCode } from '../core/storage.js';
+import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS } from '../core/progress.js';
 
 // ---------------------------------------------------------------- helpers
 const NEWS = {
-  id: '2.0',
+  id: '2.1',
   title: "WHAT'S NEW",
   items: [
+    ['Ranger skills.', 'Every ranger now has a skill on the coloured button: Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.'],
+    ['Matches that end.', 'Respawns grow longer, streaks carry bounties, breached lanes send siege waves, and in overtime the Tiny Houses crumble.'],
+    ['Read the fight.', 'Red zones show where creatures are about to hit, towers flash a laser when they lock on, and enemy shots glow red.'],
+    ['Dailies and mastery.', 'Three daily challenges for stars, mastery for each ranger, match history and highlights. See PROFILE.'],
+    ['Online.', 'Drop out (phone sleeps, bad signal) and you rejoin your own ranger automatically. Ping display and quick chat (the ! button).'],
+    ['Training match.', 'New players get a guided first match. Replay it from GUIDE.'],
     ['Living rooms.', 'Every biome is dressed with its own plants, ruins, crystals and coral, lit by torches and campfires, with weather drifting through.'],
     ['Towers hold the lane.', 'Towers now stand on the path, so no route through their room avoids them. Outer, then inner, then the Tiny House.'],
     ['Captures stick.', 'Minions you convert fight for you until they drop. No more turncoats.'],
@@ -85,7 +92,7 @@ export class Menus {
   }
 
   clear() {
-    this.root.querySelectorAll('.screen, .modal-wrap, .pause-btn').forEach((n) => n.remove());
+    this.root.querySelectorAll('.screen, .modal-wrap, .pause-btn, .chat-menu').forEach((n) => n.remove());
     this.cur = null;
   }
 
@@ -120,12 +127,13 @@ export class Menus {
     const left = el('div', 'col');
     left.appendChild(el('div', 'logo', 'TinyMOBA<small>Ride the creatures. Keep your gun.</small>'));
     const menu = el('div', 'title-menu');
-    menu.appendChild(button('PLAY VS BOTS', 'gold big', () => this.setup()));
+    menu.appendChild(button('PLAY VS BOTS', 'gold big', () => (!this.p.tutorialDone && !this.p.stats.matches ? this.app.startTutorial() : this.setup())));
     menu.appendChild(button('ONLINE', '', () => this.online()));
     menu.appendChild(button('ARMORY', '', () => this.armory()));
     menu.appendChild(button('SQUADS', '', () => this.squads()));
     menu.appendChild(button('GUIDE', '', () => this.howto()));
     menu.appendChild(button('SETTINGS', '', () => this.settings()));
+    menu.appendChild(button('PROFILE', '', () => this.profile()));
     left.appendChild(menu);
     s.appendChild(left);
     // loadout card
@@ -142,6 +150,12 @@ export class Menus {
     card.appendChild(top);
     const st = this.p.stats;
     card.appendChild(el('div', 't16 dim', `${st.wins}W / ${st.matches} played`));
+    const D = dailies(this.p);
+    const done = D.list.filter((c) => c.done).length;
+    const dl = el('div', 't16 daily-link', `<span class="gold-t">DAILIES</span> ${done}/3`);
+    dl.addEventListener('click', () => { sfx('ui'); this.profile(); });
+    card.appendChild(dl);
+    this.app.save();
     s.appendChild(card);
     const foot = el('div', 'title-foot', this.installHint());
     s.appendChild(foot);
@@ -150,6 +164,56 @@ export class Menus {
       if ((this.p.stats && this.p.stats.matches > 0) || this.p.seenTutorial) setTimeout(() => this.whatsNew(), 400);
       else { this.p.seenNews = NEWS.id; this.app.save(); } // brand-new players don't need a changelog
     }
+  }
+
+  profile() {
+    const s = el('div', 'screen solid');
+    s.appendChild(this.topbar('PROFILE', () => this.title()));
+    const body = el('div', 'row grow prof');
+    // dailies
+    const left = el('div', 'col scroll prof-col');
+    left.appendChild(el('div', 'section-label', 'DAILY CHALLENGES'));
+    const D = dailies(this.p);
+    for (const c of D.list) {
+      const row = el('div', 'daily px-panel' + (c.done ? ' done' : ''));
+      row.appendChild(el('div', 't16', dailyText(c)));
+      const bar = el('div', 'statbar'); const i = el('i'); i.style.width = Math.round((c.prog / c.n) * 100) + '%'; bar.appendChild(i);
+      row.appendChild(bar);
+      row.appendChild(el('div', 't8 dim', c.done ? 'DONE' : `${c.prog >= 1000 ? Math.round(c.prog) : c.prog} / ${c.n}  ·  +${DAILY_REWARD}★`));
+      left.appendChild(row);
+    }
+    left.appendChild(el('div', 't8 dim', `Finish all three for +${DAILY_BONUS}★ more. New ones every day.`));
+    // mastery
+    left.appendChild(el('div', 'section-label', 'MASTERY'));
+    const mg = el('div', 'mastery-grid');
+    for (const id of RANGER_IDS) {
+      const M = masteryLevel((this.p.mastery || {})[id] || 0);
+      const cell = el('div', 'mcell px-panel');
+      cell.appendChild(sprite(rangerFrames(id, M.lv >= 10 ? 2 : M.lv >= 5 ? 1 : 0), 1));
+      cell.appendChild(el('div', 't8', `<span style="color:${RANGERS[id].color}">${RANGERS[id].name.toUpperCase()}</span> ${M.lv}`));
+      const bar = el('div', 'statbar'); const i = el('i'); i.style.width = Math.round((M.into / M.need) * 100) + '%'; bar.appendChild(i); cell.appendChild(bar);
+      mg.appendChild(cell);
+    }
+    left.appendChild(mg);
+    left.appendChild(el('div', 't8 dim', 'Mastery 5 and 10 show your ranger in Super and Ultra form here.'));
+    body.appendChild(left);
+    // history
+    const right = el('div', 'col scroll prof-col');
+    right.appendChild(el('div', 'section-label', 'RECENT MATCHES'));
+    const H = this.p.history || [];
+    if (!H.length) right.appendChild(el('div', 't16 dim', 'No matches yet.'));
+    for (const h of H) {
+      const row = el('div', 'hist');
+      row.appendChild(sprite(rangerFrames(h.r), 1, { box: [22, 22] }));
+      row.appendChild(el('div', 't16 ' + (h.won ? 'win' : 'loss'), h.won ? 'WIN' : 'LOSS'));
+      row.appendChild(el('div', 't16 grow', `${h.k}/${h.d}/${h.a} <span class="dim">· ${h.cs} cs · ${Math.floor(h.t / 60)}:${String(h.t % 60).padStart(2, '0')}${h.online ? ' · online' : ''}</span>`));
+      right.appendChild(row);
+    }
+    const st = this.p.stats;
+    right.appendChild(el('div', 't8 dim', `ALL TIME: ${st.wins}W / ${st.matches} · ${st.kills} takedowns · ${st.bodies} rides · best ${st.best || 0} in a match`));
+    body.appendChild(right);
+    s.appendChild(body);
+    this.mount(s);
   }
 
   whatsNew() {
@@ -432,6 +496,7 @@ export class Menus {
       m.appendChild(dots);
       const nav = el('div', 'row');
       nav.appendChild(button('◀', 'small', () => { i = (i + pages.length - 1) % pages.length; draw(); }));
+      if (!inMatch) nav.appendChild(button('TRAINING MATCH', 'small', () => { wrap.remove(); this.app.startTutorial(); }));
       nav.appendChild(el('div', 'grow'));
       nav.appendChild(button(i === pages.length - 1 ? 'GOT IT' : 'NEXT ▶', i === pages.length - 1 ? 'gold small' : 'small', () => {
         if (i === pages.length - 1) { wrap.remove(); if (inMatch) this.app.match && (this.app.match.paused = false); return; }
@@ -468,10 +533,19 @@ export class Menus {
     const grid = el('div', 'settings-grid');
     const row = (label, node) => { grid.appendChild(el('div', 'section-label', label)); grid.appendChild(node); };
     row('SOUND', this.segmented([[true, 'ON'], [false, 'OFF']], st.sound, (v) => { st.sound = v; apply(); }));
-    row('EFFECTS', this.segmented([[0.35, 'LOW'], [0.7, 'MID'], [1, 'HIGH']], st.volume, (v) => { st.volume = v; apply(); sfx('ui'); }));
+    row('SOUND FX', this.segmented([[0.35, 'LOW'], [0.7, 'MID'], [1, 'HIGH']], st.volume, (v) => { st.volume = v; apply(); sfx('ui'); }));
     row('MUSIC', this.segmented([[0, 'OFF'], [0.25, 'LOW'], [0.45, 'MID'], [0.7, 'HIGH']], st.music, (v) => { st.music = v; apply(); }));
     row('ANNOUNCER', this.segmented([[true, 'ON'], [false, 'OFF']], st.voice, (v) => { st.voice = v; apply(); if (v) sfx('vo', { line: 'fight' }); }));
+    row('GRAPHICS', this.segmented([['auto', 'AUTO'], ['high', 'HIGH'], ['low', 'LOW']], st.graphics || 'auto', (v) => { st.graphics = v; this.app.perf.forcedLow = false; this.app.save(); }));
+    row('SHOW FPS', this.segmented([[true, 'ON'], [false, 'OFF']], !!st.fps, (v) => { st.fps = v; this.app.save(); }));
     col.appendChild(grid);
+    col.appendChild(el('div', 'section-label', 'PLAYTEST'));
+    const pr = el('div', 'row');
+    pr.appendChild(button('COPY DEBUG REPORT', '', async () => {
+      const rep = this.app.debugReport();
+      try { await navigator.clipboard.writeText(rep); this.toast('Report copied. Paste it to the developer.'); } catch (e) { this.modalText('Debug report', rep); }
+    }));
+    col.appendChild(pr);
     col.appendChild(el('div', 'section-label', 'SAVE BACKUP (iPhone can clear web app data, so keep a copy)'));
     const r = el('div', 'row');
     r.appendChild(button('COPY BACKUP CODE', '', async () => {
@@ -542,6 +616,25 @@ export class Menus {
     b.style.top = `calc(var(--sat) + 14px)`;
     b.style.left = `calc(50% - 122px)`;
     this.root.appendChild(b);
+    // quick chat, online only
+    if (this.app.match.cfg.online) {
+      const c = button('!', 'pause-btn small chat-btn', () => this.quickChat());
+      c.style.top = `calc(var(--sat) + 14px)`;
+      c.style.left = `calc(50% - 164px)`;
+      c.setAttribute('aria-label', 'Quick chat');
+      this.root.appendChild(c);
+    }
+  }
+
+  quickChat() {
+    const old = this.root.querySelector('.chat-menu');
+    if (old) { old.remove(); return; }
+    const box = el('div', 'chat-menu px-panel');
+    for (const [k, label] of [['attack', 'ATTACK!'], ['defend', 'DEFEND!'], ['crab', 'GO CRAB!'], ['omw', 'ON MY WAY'], ['help', 'HELP!'], ['nice', 'NICE!']]) {
+      box.appendChild(button(label, 'small', () => { box.remove(); this.app.match && this.app.match.sendChat(k); }));
+    }
+    this.root.appendChild(box);
+    setTimeout(() => box.remove(), 5000);
   }
 
   pause() {
@@ -561,7 +654,7 @@ export class Menus {
   }
 
   // ------------------------------------------------------------ results
-  results(game, me, won, stars, online) {
+  results(game, me, won, stars, online, summary) {
     this.clear();
     const s = el('div', 'screen');
     s.style.background = 'rgba(20,14,36,.88)';
@@ -571,6 +664,24 @@ export class Menus {
     head.appendChild(el('div', 't16 dim', `${mins}:${String(secs).padStart(2, '0')} · Blue ${game.score.blue} - ${game.score.red} Red · <span class="gold-t">+${stars} ★</span>`));
     s.appendChild(head);
     const wrap = el('div', 'scroll grow');
+    if (summary && (summary.highlights.length || summary.daily.length || summary.mastery)) {
+      const box = el('div', 'res-sum');
+      if (summary.highlights.length) {
+        const hl = el('div', 'hl-row');
+        for (const [k, v] of summary.highlights) hl.appendChild(el('div', 'hl px-panel', `<span class="t8 dim">${k}</span><span class="gold-t">${v}</span>`));
+        box.appendChild(hl);
+      }
+      const side = el('div', 'res-side');
+      if (summary.mastery) {
+        const M = summary.mastery;
+        side.appendChild(el('div', 't16', `<span style="color:${RANGERS[M.ranger].color}">${RANGERS[M.ranger].name}</span> mastery ${M.lv}${M.up ? ' <span class="gold-t">LEVEL UP!</span>' : ''} <span class="dim">+${M.gain} xp</span>`));
+        const bar = el('div', 'statbar'); const i = el('i'); i.style.width = Math.round((M.into / M.need) * 100) + '%'; bar.appendChild(i); side.appendChild(bar);
+      }
+      for (const d of summary.daily) side.appendChild(el('div', 't8', `${d.done ? '<span class="gold-t">DONE +3★</span>' : '<span class="dim">DAILY</span>'} ${d.text} <span class="dim">${Math.min(d.after, d.n)}/${d.n}</span>`));
+      if (summary.allDaily) side.appendChild(el('div', 't8 gold-t', 'ALL DAILIES DONE +5★'));
+      box.appendChild(side);
+      wrap.appendChild(box);
+    }
     const t = el('table', 'table');
     t.innerHTML = '<tr><th></th><th>RANGER</th><th>LV</th><th>K/D/A</th><th>CS</th><th>BODIES</th><th>DMG</th></tr>';
     for (const team of ['blue', 'red']) {

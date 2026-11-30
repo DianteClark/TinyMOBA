@@ -171,7 +171,7 @@ export class Game {
       body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, actCd: 2, guard: 0, guardT: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
       squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null,
-      stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0 },
+      stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0, actives: 0, maxStreak: 0, bigHit: 0, towers: 0, crabs: 0 },
       hitH: 9,
     }));
     this.recalcHp(r, true);
@@ -493,6 +493,7 @@ export class Game {
     if (Math.hypot(ax, ay) < 0.1) { ax = r.aimX; ay = r.aimY; }
     let l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
     const lv = r.level;
+    r.stats.actives++;
     this.emit({ t: 'active', id: r.id, x: r.x, y: r.y, kind: r.ranger, ax, ay });
     switch (r.ranger) {
       case 'red': {
@@ -622,6 +623,7 @@ export class Game {
           if (u.tier === 'boss') {
             for (const r of this.rangers) if (r.team === kr.team) { this.giveGold(r, tierGold * 0.6, u); this.giveXp(r, tierXp * 0.8); }
             this.teamBuff[kr.team] = 90;
+            kr.stats.crabs++;
             this.emit({ t: 'bossdown', team: kr.team, x: u.x, y: u.y });
             this.addFeed(`${kr.name} felled the ${CREATURES[u.kind].name}!`, kr.team);
           } else { this.giveGold(kr, tierGold, u); this.giveXp(kr, tierXp); }
@@ -643,7 +645,7 @@ export class Game {
       u.hp = 0; u.dead = true;
       this.emit({ t: 'towerdown', id: u.id, x: u.x, y: u.y, team: u.team });
       const enemy = u.team === 'blue' ? 'red' : 'blue';
-      for (const r of this.rangers) if (r.team === enemy) { this.giveGold(r, 150, u); this.giveXp(r, 90); }
+      for (const r of this.rangers) if (r.team === enemy) { this.giveGold(r, 150, u); this.giveXp(r, 90); if (Math.hypot(r.x - u.x, r.y - u.y) < 260) r.stats.towers++; }
       this.addFeed(`${u.team === 'blue' ? 'Blue' : 'Red'} ${u.lane === 'top' ? 'top ' : u.lane === 'bot' ? 'bottom ' : ''}${u.inner ? 'inner' : 'outer'} tower down`, enemy);
       const tx = Math.floor(u.x / T), ty = Math.floor((u.y - 8) / T);
       this.map.tiles[this.map.idx(tx, ty)] = 1;
@@ -697,6 +699,7 @@ export class Game {
       this.giveGold(kr, 140 + r.level * 10 + bounty, r);
       if (bounty >= 120) this.addFeed(`${kr.name} ended ${r.name}'s streak (+${bounty}g)`, kr.team);
       kr.streak = (kr.streak || 0) + 1;
+      kr.stats.maxStreak = Math.max(kr.stats.maxStreak, kr.streak);
       this.giveXp(kr, 110 + r.level * 18);
       this.addFeed(`${kr.name} took down ${r.name}`, kr.team, { killer: kr.ranger, victim: r.ranger });
     } else {

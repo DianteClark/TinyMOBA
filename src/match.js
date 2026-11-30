@@ -1,3 +1,4 @@
+import { Tutorial } from './ui/tutorial.js';
 // A running match: fixed-step simulation, rendering with interpolation,
 // local input, bots, effects, sound and the HUD.
 
@@ -7,6 +8,7 @@ import { WorldView } from './ui/world.js';
 import { FX } from './ui/fx.js';
 import { HUD } from './ui/hud.js';
 import { View, viewArt } from './core/view.js';
+import { collides } from './game/physics.js';
 import { sfx, playMusic, ambience } from './core/audio.js';
 
 export class Match {
@@ -18,6 +20,12 @@ export class Match {
     this.world = new WorldView(this.game, this.fx);
     this.hud = new HUD(app.controls);
     if (cfg.remote) this.hud.netGuest = cfg.net;
+    if (cfg.tutorial) {
+      this.tutorial = new Tutorial(this);
+      const cv = View.canvas;
+      this.tutDown = (e) => { const r = cv.getBoundingClientRect(); if (this.tutorial) this.tutorial.tapAt(e.clientX - r.left, e.clientY - r.top); };
+      cv.addEventListener('pointerdown', this.tutDown, true);
+    }
     this.meId = cfg.meId ?? this.game.rangers.find((r) => r.human)?.id ?? null;
     this.brains = [];
     if (!cfg.remote) {
@@ -52,6 +60,7 @@ export class Match {
     // gather local input once per frame
     if (me && !this.paused) {
       const inp = this.app.controls.read(this.worldAim);
+      this.lastInput = inp;
       if (this.cfg.remote) this.cfg.net.sendInput(inp);
       else {
         // keep edge presses until a sim step consumes them
@@ -73,9 +82,22 @@ export class Match {
       }
       this.world.alpha = this.acc / TICK;
     } else if (this.cfg.remote) {
+      this.cfg.net.tick(dt);
       this.cfg.net.interpolate(this.world);
+      this.predict(dt, me);
       this.drainEvents();
     }
+    if (this.inDanger) {
+      this.dangerT -= dt;
+      if (this.dangerT <= 0) { this.inDanger = false; if (this.app.match === this && !game.over) playMusic(this.lateMusic ? 'music_late' : 'music_match'); }
+    }
+    // a tower just locked on to me
+    if (me && !me.dead) {
+      const lock = game.units.find((t) => t.type === 'tower' && !t.dead && (t.target === me.id || (me.body && t.target === me.body)));
+      if (lock && this.lockId !== lock.id) sfx('lockon');
+      this.lockId = lock ? lock.id : null;
+    }
+    this.chatCd = Math.max(0, (this.chatCd || 0) - dt);
     this.ambT = (this.ambT || 0) - dt;
     if (this.ambT <= 0 && me && this.app.match === this) {
       this.ambT = 0.25;
@@ -96,8 +118,13 @@ export class Match {
     this.world.me = me;
     const focus = me ? game.rangerUnit(me) : game.rangers[0];
     if (focus) this.world.follow(dt, me && me.dead ? { x: me.x, y: me.y } : this.lerped(focus));
+    this.world.low = this.app.lowGfx;
+    this.fpsT = (this.fpsT || 0) - dt;
+    if (this.fpsT <= 0) { this.fpsT = 0.5; this.hud.fps = this.app.profile.settings.fps ? this.app.fpsStats() : null; }
     this.world.render(dt);
+    this.hud.annOffset = this.tutorial && !this.tutorial.doneAll ? 60 : 0;
     this.hud.draw(game, me, this.world, dt);
+    if (this.tutorial && !game.over) { this.tutorial.update(dt); this.tutorial.draw(); }
     if (game.over && !this.ended) {
       this.ended = true;
       setTimeout(() => this.app.onMatchEnd(this), 2200);
@@ -105,7 +132,7 @@ export class Match {
   }
 
   lerped(u) {
-    const [x, y] = this.world.pos(u);
+    const [x, y] = this.world.pos(u); // includes guest prediction for your own unit
     return { x, y };
   }
 
@@ -118,8 +145,60 @@ export class Match {
       this.fx.onEvent(ev, game, myId);
       this.hud.onEvent(ev, game, me);
       this.sound(ev, myId, myBody, me);
+      if (this.tutorial) this.tutorial.onEvent(ev, myId);
     }
     game.events.length = 0;
+  }
+
+  // Guest-side prediction for your own unit: respond to the stick instantly and
+  // ease toward the host's position, so movement doesn't feel laggy online.
+  predict(dt, me) {
+    if (!me || me.dead) { this.world.pred = null; return; }
+    const u = this.game.rangerUnit(me);
+    const inp = this.lastInput || { mx: 0, my: 0 };
+    if (!this.pred || this.pred.id !== u.id) this.pred = { id: u.id, x: u.x, y: u.y };
+    const p = this.pred;
+    const speed = u === me ? 58 * 1.08 : (u.speed || 50);
+    const l = Math.hypot(inp.mx, inp.my);
+    if (l > 0.05) {
+      const k = Math.min(1, l);
+      const nx = p.x + (inp.mx / (l || 1)) * k * speed * dt, ny = p.y + (inp.my / (l || 1)) * k * speed * dt;
+      if (!collides(this.game.map, nx, p.y, 5, me.team, {})) p.x = nx;
+      if (!collides(this.game.map, p.x, ny, 5, me.team, {})) p.y = ny;
+    }
+    // pull toward the authoritative position (harder when idle so we settle exactly)
+    const ex = u.x - p.x, ey = u.y - p.y, err = Math.hypot(ex, ey);
+    if (err > 48) { p.x = u.x; p.y = u.y; }
+    else { const k = 1 - Math.exp(-dt * (l > 0.05 ? 2.5 : 8)); p.x += ex * k; p.y += ey * k; }
+    this.world.pred = p;
+  }
+
+  showChat(id, k) {
+    const r = this.game.ents.get(id);
+    const MSG = { attack: 'ATTACK!', defend: 'DEFEND!', crab: 'GO CRAB!', omw: 'ON MY WAY', help: 'HELP!', nice: 'NICE!' };
+    const name = r ? (r.id === this.meId ? 'You' : r.name) : 'Someone';
+    this.hud.onEvent({ t: 'feed', text: `${name}: ${MSG[k] || k}`, team: r ? r.team : 'none' }, this.game, this.me());
+    if (r) this.fx.ring(r.x, r.y, 26, r.team === 'blue' ? '#4fc3ff' : '#ff5a6e', 0.8);
+    sfx('ui');
+  }
+
+  sendChat(k) {
+    const me = this.me();
+    if (!me || !this.cfg.net) return;
+    if (this.chatCd > 0) return;
+    this.chatCd = 1.5;
+    if (this.cfg.remote) this.cfg.net.sendChat(k);
+    else { this.cfg.net.sendChat(me.id, k); this.showChat(me.id, k); }
+  }
+
+  // base under attack: alarm, banner and the tense track until things calm down
+  markDanger(u) {
+    this.dangerT = 9;
+    if (this.inDanger) return;
+    this.inDanger = true;
+    if (this.app.match === this) playMusic('music_late');
+    sfx('danger');
+    this.hud.say(u.type === 'core' ? 'TINY HOUSE UNDER ATTACK' : 'INNER TOWER UNDER ATTACK', '#ff5a6e', 2.2, 'Defend!');
   }
 
   sound(ev, myId, myBody, me) {
@@ -139,7 +218,12 @@ export class Match {
       case 'react': if (ev.txt === 'SHATTER' || ev.txt === 'FROZEN') sfx('shatter'); else if (ev.txt === 'ZAP') sfx('zap'); else if (ev.txt === 'BOOM') sfx('boom', { vol: 0.8 }); break;
       case 'coredown': sfx('tower_down'); break;
       case 'shot': { const v = ev.id === myId ? 1 : near(ev.x, ev.y) * 0.5; if (v > 0.05) sfx('shot', { cls: ev.cls, vol: v, mine: ev.id === myId }); break; }
-      case 'dmg': if (ev.id === myId || ev.id === myBody) sfx('hurt'); else if (near(ev.x, ev.y) > 0.4) sfx('hit', { crit: ev.crit, vol: 0.6 }); break;
+      case 'dmg': {
+        if (ev.id === myId || ev.id === myBody) sfx('hurt'); else if (near(ev.x, ev.y) > 0.4) sfx('hit', { crit: ev.crit, vol: 0.6 });
+        const u = this.game.ents.get(ev.id);
+        if (me && u && u.team === me.team && (u.type === 'core' || (u.type === 'tower' && u.inner)) && ev.n > 0) this.markDanger(u);
+        break;
+      }
       case 'boom': { const v = near(ev.x, ev.y); if (v > 0.05) sfx('boom', { vol: v }); break; }
       case 'reload': if (ev.id === myId) sfx('reload'); break;
       case 'reloaded': if (ev.id === myId) sfx('reloaded'); break;
@@ -166,7 +250,7 @@ export class Match {
       case 'fall': if (near(ev.x, ev.y) > 0.2) sfx('fall'); break;
       case 'fruit': if (ev.id === myId) sfx('fruit'); break;
       case 'dodge': if (ev.id === myId) sfx('dodge'); break;
-      case 'skill': if (near(ev.x, ev.y) > 0.3) sfx('skill'); break;
+      case 'skill': { const v = near(ev.x, ev.y); if (v > 0.2) sfx('cskill', { k: ev.skill, vol: v }); break; }
       case 'quake': if (near(ev.x, ev.y) > 0.1) sfx('quake'); break;
       case 'zap': sfx('zap'); break;
       case 'towershot': if (near(ev.x, ev.y) > 0.3) sfx('tower'); break;

@@ -199,6 +199,16 @@ export function sfx(name, opt = {}) {
     case 'win': play('jingle_win', { vol: 0.8, bus: 'music' }); setTimeout(() => play('vo_win', { bus: 'voice' }), 700); break;
     case 'lose': play('jingle_lose', { vol: 0.8, bus: 'music' }); setTimeout(() => play('vo_lose', { bus: 'voice' }), 700); break;
     case 'vo': play('vo_' + opt.line, { bus: 'voice' }); break;
+    case 'lob': if (gate('lob', 80)) play('lob', { vol: 0.6 * v, jitter: 0.1 }); break;
+    // each creature skill gets its own voice from the sample library
+    case 'cskill': {
+      if (!gate('cskill' + opt.k, 120)) return;
+      const S = { charge: ['dodge', 0.6, 0.8], slam: ['quake', 1.1, 0.8], beam: ['zap', 0.55, 0.7], spit: ['lob', 0.8, 0.7], leap: ['dodge', 0.8, 0.7], volley: ['shotgun', 1.35, 0.5], shell: ['shatter', 1.6, 0.5], burrow: ['fall', 1.5, 0.6] }[opt.k] || ['skill', 1, 0.5];
+      play(S[0], { vol: S[2] * v, rate: S[1], jitter: 0.05 });
+      break;
+    }
+    case 'lockon': if (gate('lockon', 1500)) play('towershot', { vol: 0.5, rate: 1.9 }); break;
+    case 'danger': if (gate('danger', 9000)) play('alarm', { vol: 0.7 }); break;
     default: break;
   }
 }

@@ -136,7 +136,9 @@ export class NetHost {
 
   accept(conn) {
     conn.on('open', () => {
-      if (this.conns.size >= 5 || this.game) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
+      // mid-match: only a returning player with a valid seat token gets in (see onData)
+      if (this.game) { this.pending = this.pending || new Map(); this.pending.set(conn.peer, conn); setTimeout(() => { if (this.pending.get(conn.peer) === conn) { this.pending.delete(conn.peer); conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); } }, 4000); return; }
+      if (this.conns.size >= 5) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
       this.conns.set(conn.peer, { conn, info: null, slot: null });
     });
     conn.on('data', (m) => this.onData(conn, m));
@@ -162,8 +164,11 @@ export class NetHost {
   }
 
   onData(conn, m) {
+    if (m.t === 'ping') { try { conn.send({ t: 'pong', s: m.s }); } catch (e) { /* closed */ } return; }
+    if (!this.conns.get(conn.peer) && this.pending && this.pending.get(conn.peer) === conn && m.t === 'hello') { this.pending.delete(conn.peer); this.rejoin(conn, m); return; }
     const c = this.conns.get(conn.peer);
     if (!c) return;
+    if (m.t === 'chat') { this.handlers.onChat && this.handlers.onChat(c.rangerId, m.k); this.broadcast({ t: 'chat', id: c.rangerId, k: m.k }); return; }
     if (m.t === 'hello') { c.info = m.info; this.handlers.onJoin && this.handlers.onJoin(c); return; }
     if (!this.game) return;
     const r = c.rangerId ? this.game.ents.get(c.rangerId) : null;
@@ -182,12 +187,33 @@ export class NetHost {
 
   start(cfgWire, game) {
     this.game = game;
+    this.cfgWire = cfgWire;
+    this.seats = new Map(); // rangerId -> token, so a dropped phone can take its seat back
     for (const c of this.conns.values()) {
       const r = game.rangers.find((x) => x.netPeer === c.conn.peer);
       c.rangerId = r ? r.id : null;
-      c.conn.send({ t: 'start', cfg: cfgWire, me: c.rangerId });
+      const token = Math.random().toString(36).slice(2, 10);
+      if (r) this.seats.set(r.id, token);
+      c.conn.send({ t: 'start', cfg: cfgWire, me: c.rangerId, token });
     }
   }
+
+  // A guest that dropped (phone slept, signal blip) reconnects with its seat token
+  // and takes its ranger back from the bot that was covering for it.
+  rejoin(conn, m) {
+    const want = m.rejoin;
+    const r = want && this.game ? this.game.ents.get(want.id) : null;
+    if (!r || this.seats.get(want.id) !== want.token || this.game.over) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
+    // drop any stale connection still holding that seat
+    for (const [pid, c] of this.conns) if (c.rangerId === r.id) { this.conns.delete(pid); try { c.conn.close(); } catch (e) { /* ok */ } }
+    this.conns.set(conn.peer, { conn, info: m.info, slot: null, rangerId: r.id });
+    r.human = true; r.bot = null; r.netPeer = conn.peer;
+    this.handlers.onRejoin && this.handlers.onRejoin(r, m.info);
+    const map = this.game.map;
+    conn.send({ t: 'start', cfg: this.cfgWire, me: r.id, token: want.token, rejoin: true, rooms: map.rooms.map((x) => [x.id, x.biome, x.layoutSeed]), dead: this.game.units.filter((u) => u.type === 'tower' && u.dead).map((u) => [u.x, u.y]) });
+  }
+
+  sendChat(id, k) { this.broadcast({ t: 'chat', id, k }); }
 
   // called by Match after every simulation step
   afterStep(game) {
@@ -200,35 +226,94 @@ export class NetHost {
     }
   }
 
-  close() { try { this.peer.destroy(); } catch (e) { /* ok */ } }
+  close() { this.closed = true; try { this.peer.destroy(); } catch (e) { /* ok */ } }
 }
 
 // ---------------------------------------------------------------- guest
 export class NetGuest {
   constructor(Peer, code, info, handlers) {
+    this.Peer = Peer;
+    this.code = code;
     this.handlers = handlers;
     this.info = info;
-    this.peer = new Peer(undefined, { debug: 0 });
     this.game = null;
     this.lastSnapAt = 0;
     this.snapGap = 100;
     this.sendAcc = 0;
     this.pending = null;
-    this.peer.on('open', () => {
-      this.conn = this.peer.connect(PREFIX + code, { reliable: true });
-      const timer = setTimeout(() => handlers.onError && handlers.onError(new Error('No game found with that code')), 9000);
-      this.conn.on('open', () => { clearTimeout(timer); this.conn.send({ t: 'hello', info }); handlers.onConnected && handlers.onConnected(); });
-      this.conn.on('data', (m) => this.onData(m));
-      this.conn.on('close', () => handlers.onClose && handlers.onClose());
-      this.conn.on('error', (e) => handlers.onError && handlers.onError(e));
-    });
-    this.peer.on('error', (e) => handlers.onError && handlers.onError(e));
+    this.ping = 0;
+    this.seat = null;        // { id, token } once the match starts
+    this.reconnecting = 0;   // seconds left to get back in
+    this.connect(false);
   }
 
+  connect(rejoin) {
+    const handlers = this.handlers;
+    try { if (this.peer) this.peer.destroy(); } catch (e) { /* ok */ }
+    this.peer = new this.Peer(undefined, { debug: 0 });
+    this.peer.on('open', () => {
+      const conn = this.peer.connect(PREFIX + this.code, { reliable: true });
+      this.conn = conn;
+      const timer = setTimeout(() => { if (!rejoin) handlers.onError && handlers.onError(new Error('No game found with that code')); }, 9000);
+      conn.on('open', () => {
+        clearTimeout(timer);
+        conn.send(rejoin && this.seat ? { t: 'hello', info: this.info, rejoin: this.seat } : { t: 'hello', info: this.info });
+        if (!rejoin) handlers.onConnected && handlers.onConnected();
+      });
+      conn.on('data', (m) => { if (this.conn === conn) this.onData(m); });
+      conn.on('close', () => { if (this.conn === conn) this.lost(); });
+      conn.on('error', (e) => { if (this.conn === conn && !this.game) handlers.onError && handlers.onError(e); });
+    });
+    this.peer.on('error', (e) => { if (!this.game) handlers.onError && handlers.onError(e); });
+  }
+
+  // Connection dropped mid-match (phone slept, tunnel, wifi swap): keep the
+  // match on screen and try to take our seat back for up to 45s.
+  lost() {
+    if (!this.game || this.game.over || !this.seat || this.closed) { this.handlers.onClose && this.handlers.onClose(); return; }
+    if (this.reconnecting > 0) return;
+    this.reconnecting = 45;
+    this.retryIn = 1;
+  }
+
+  tick(dt) {
+    if (this.reconnecting > 0) {
+      this.reconnecting -= dt;
+      this.retryIn -= dt;
+      if (this.reconnecting <= 0) { this.reconnecting = 0; this.handlers.onClose && this.handlers.onClose(); return; }
+      if (this.retryIn <= 0) { this.retryIn = 4; this.connect(true); }
+    }
+    // measure round-trip a few times a second
+    if (this.conn && this.conn.open && this.game) {
+      this.pingIn = (this.pingIn || 0) - dt;
+      if (this.pingIn <= 0) { this.pingIn = 2; try { this.conn.send({ t: 'ping', s: performance.now() }); } catch (e) { /* ok */ } }
+    }
+  }
+
+  checkAlive() { if (this.game && !this.game.over && (!this.conn || !this.conn.open)) this.lost(); }
+
+  sendChat(k) { if (this.conn && this.conn.open) this.conn.send({ t: 'chat', k }); }
+
   onData(m) {
-    if (m.t === 'full') { this.handlers.onError && this.handlers.onError(new Error('That game is full or already started')); return; }
+    if (m.t === 'full') { if (this.reconnecting > 0) return; this.handlers.onError && this.handlers.onError(new Error('That game is full or already started')); return; }
+    if (m.t === 'pong') { const rtt = performance.now() - m.s; this.ping = this.ping ? this.ping * 0.6 + rtt * 0.4 : rtt; return; }
+    if (m.t === 'chat') { this.handlers.onChat && this.handlers.onChat(m.id, m.k); return; }
     if (m.t === 'lobby') { this.handlers.onLobby && this.handlers.onLobby(m.state); return; }
-    if (m.t === 'start') { this.handlers.onStart && this.handlers.onStart(m.cfg, m.me); return; }
+    if (m.t === 'start') {
+      if (m.token) this.seat = { id: m.me, token: m.token };
+      if (m.rejoin && this.game) {
+        // back in: bring our map up to date with any biome shifts / fallen towers we missed
+        const map = this.game.map;
+        for (const [id, biome, seed] of m.rooms || []) { const r = map.rooms[id]; if (r.biome !== biome || r.layoutSeed !== seed) map.reshapeRoom(r, biome, seed); }
+        for (const [x, y] of m.dead || []) map.tiles[map.idx(Math.floor(x / 16), Math.floor((y - 8) / 16))] = 1;
+        map.version++;
+        this.reconnecting = 0;
+        this.handlers.onRejoined && this.handlers.onRejoined();
+        return;
+      }
+      this.handlers.onStart && this.handlers.onStart(m.cfg, m.me);
+      return;
+    }
     if (m.t === 'snap' && this.game) {
       const now = performance.now();
       if (this.lastSnapAt) this.snapGap = this.snapGap * 0.8 + (now - this.lastSnapAt) * 0.2;
@@ -258,5 +343,5 @@ export class NetGuest {
     world.alpha = Math.min(1, a);
   }
 
-  close() { try { this.peer.destroy(); } catch (e) { /* ok */ } }
+  close() { this.closed = true; this.reconnecting = 0; try { this.peer.destroy(); } catch (e) { /* ok */ } }
 }

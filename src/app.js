@@ -12,6 +12,7 @@ import { pickBotLoadout, PERSONALITIES } from './game/bot.js';
 import { RNG } from './game/rng.js';
 import { Menus } from './ui/menus.js';
 import { Shop } from './ui/shop.js';
+import { applyMatch } from './core/progress.js';
 import { OnlineUI } from './ui/online.js';
 
 export class App {
@@ -34,7 +35,7 @@ export class App {
       if (document.hidden) {
         // auto-pause offline matches when the app is backgrounded
         if (this.match && !this.match.cfg.net && !this.match.paused) this.menus.pause();
-      } else if (this.match) this.keepAwake(true);
+      } else if (this.match) { this.keepAwake(true); if (this.match.cfg.remote && this.match.cfg.net.checkAlive) this.match.cfg.net.checkAlive(); }
     });
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -42,8 +43,10 @@ export class App {
   save() { saveProfile(this.profile); }
 
   loop(t) {
-    const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000));
+    const raw = Math.max(0, (t - this.last) / 1000);
+    const dt = Math.min(0.1, raw);
     this.last = t;
+    this.trackPerf(raw);
     try {
       if (this.match) this.match.frame(dt);
       else if (this.bgMatch) this.bgMatch.frame(dt);
@@ -55,7 +58,44 @@ export class App {
     requestAnimationFrame((tt) => this.loop(tt));
   }
 
+  // Frame-time tracking: FPS readout, auto graphics, and the playtest report.
+  trackPerf(dt) {
+    const P = this.perf || (this.perf = { buf: new Float32Array(240), i: 0, n: 0, slow: 0, forcedLow: false, err: null });
+    if (!this.match || dt <= 0 || dt > 0.5) return;
+    P.buf[P.i] = dt; P.i = (P.i + 1) % P.buf.length; P.n = Math.min(P.n + 1, P.buf.length);
+    const mode = this.profile.settings.graphics || 'auto';
+    if (mode === 'auto' && !P.forcedLow) {
+      P.slow = dt > 1 / 42 ? P.slow + dt : Math.max(0, P.slow - dt * 0.5);
+      if (P.slow > 3) { P.forcedLow = true; this.menus.toast('Graphics set to LOW for smoother play'); }
+    }
+  }
+
+  get lowGfx() {
+    const mode = this.profile.settings.graphics || 'auto';
+    return mode === 'low' || (mode === 'auto' && this.perf && this.perf.forcedLow);
+  }
+
+  fpsStats() {
+    const P = this.perf;
+    if (!P || !P.n) return { avg: 0, low: 0 };
+    const a = Array.from(P.buf.slice(0, P.n)).sort((x, y) => x - y);
+    const med = a[Math.floor(a.length / 2)];
+    return { avg: Math.round(1 / med), low: Math.round(1 / a[Math.min(a.length - 1, Math.floor(a.length * 0.95))]) };
+  }
+
+  debugReport() {
+    const f = this.fpsStats();
+    const st = this.profile.stats;
+    return JSON.stringify({
+      v: window.TM_VERSION, ua: navigator.userAgent, screen: [View.cssW, View.cssH, View.dpr], safe: View.safe,
+      standalone: !!(window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches),
+      fps: f, graphics: this.profile.settings.graphics || 'auto', autoLow: !!(this.perf && this.perf.forcedLow),
+      matches: st.matches, wins: st.wins, lastError: this.perf && this.perf.err, time: new Date().toISOString(),
+    });
+  }
+
   showError(e) {
+    if (this.perf) this.perf.err = String(e && e.stack ? e.stack.slice(0, 400) : e);
     if (this.errShown) return;
     this.errShown = true;
     const d = document.createElement('div');
@@ -127,12 +167,14 @@ export class App {
     this.controls.releaseAll();
     this.match = new Match(this, cfg);
     this.menus.hide();
-    if (!this.profile.seenTutorial && !cfg.noTips) this.menus.showTips();
+    if (!this.profile.seenTutorial && !cfg.noTips && !cfg.tutorial) this.menus.showTips();
+    if (cfg.tutorial) { this.profile.seenTutorial = true; this.save(); }
     return this.match;
   }
 
   onMatchEnd(match) {
     this.keepAwake(false);
+    if (match.tutDown) View.canvas.removeEventListener('pointerdown', match.tutDown, true);
     const game = match.game;
     const me = match.me();
     this.controls.enabled = false;
@@ -151,14 +193,24 @@ export class App {
       if (won) p.stats.wins++;
       p.stats.kills += me.stats.kills;
       p.stats.bodies += me.stats.bodies;
-      this.save();
     }
-    this.menus.results(game, me, won, stars, !!match.cfg.online);
+    const summary = applyMatch(p, me, won, game, !!match.cfg.online);
+    if (me) { stars += summary.dailyStars; p.stars += summary.dailyStars; }
+    this.save();
+    this.menus.results(game, me, won, stars, !!match.cfg.online, summary);
     if (match.cfg.net) { match.cfg.net.close(); this.onlineUI.net = null; }
     this.match = null;
   }
 
+  // the first match is a guided one against easy bots
+  startTutorial() {
+    const cfg = this.buildBotMatch({ difficulty: 'rookie', allyDifficulty: 'ranger' });
+    cfg.tutorial = true; cfg.noTips = true;
+    return this.startMatch(cfg);
+  }
+
   quitMatch() {
+    if (this.match && this.match.tutDown) View.canvas.removeEventListener('pointerdown', this.match.tutDown, true);
     ambience(null);
     this.keepAwake(false);
     if (this.match && this.match.cfg.net) this.match.cfg.net.close();

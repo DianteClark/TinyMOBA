@@ -46,6 +46,7 @@ export class WorldView {
   }
 
   pos(e) {
+    if (this.pred && e.id === this.pred.id) return [this.pred.x, this.pred.y];
     const a = this.alpha;
     if (e.ox === undefined) return [e.x, e.y];
     return [e.ox + (e.x - e.ox) * a, e.oy + (e.y - e.oy) * a];
@@ -116,6 +117,7 @@ export class WorldView {
 
   // Screen-space vignette; flashes red when you take a hit.
   drawVignette(g) {
+    if (this.low && !(this.fx.hurtFlash > 0)) return;
     const W = View.canvas.width, H = View.canvas.height;
     if (!this.vig || this.vig.width !== W || this.vig.height !== H) {
       this.vig = document.createElement('canvas');
@@ -197,6 +199,7 @@ export class WorldView {
 
   // Additive halos for torches, campfires and lava so rooms feel lit.
   drawGlow(g) {
+    if (this.low) return;
     const m = this.game.map;
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -226,6 +229,7 @@ export class WorldView {
 
   // Weather and life: fireflies, falling leaves, snow, embers, dust, sparkles, bubbles.
   drawAmbient(g) {
+    if (this.low) return;
     const t = this.time;
     for (const room of this.game.map.rooms) {
       const rx = room.x0 * T, ry = room.y0 * T, rw = room.w * T, rh = room.h * T;
@@ -442,7 +446,7 @@ export class WorldView {
     }
     // footstep dust for anything walking
     this.dustT = (this.dustT || 0) + (this.lastDt || 0);
-    if (this.dustT > 0.16) {
+    if (this.dustT > 0.16 && !this.low) {
       this.dustT = 0;
       for (const it of list) {
         if (it.k !== 2) continue;

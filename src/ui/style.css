@@ -288,3 +288,30 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 .news { width: min(560px, 92vw); max-height: calc(100vh - var(--sat) - var(--sab) - 24px); display: flex; flex-direction: column; gap: 8px; }
 .news-list { gap: 6px; min-height: 0; }
 .news-item { font-size: 24px; line-height: 26px; }
+
+/* profile + results summary */
+.prof { gap: 10px; align-items: stretch; min-height: 0; }
+.prof-col { flex: 1; min-width: 0; gap: 6px; }
+.daily { padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+.daily.done { opacity: 0.6; }
+.mastery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mcell { padding: 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mcell .statbar { width: 100%; }
+.hist { display: flex; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px solid #2f2550; }
+.hist .win { color: var(--green); width: 44px; } .hist .loss { color: var(--red); width: 44px; }
+.daily-link { cursor: pointer; }
+.res-sum { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; flex-wrap: wrap; }
+.hl-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.hl { display: flex; flex-direction: column; align-items: center; padding: 4px 10px; font-size: 24px; line-height: 24px; animation: popin .3s ease-out both; }
+.hl:nth-child(2) { animation-delay: .1s; } .hl:nth-child(3) { animation-delay: .2s; } .hl:nth-child(4) { animation-delay: .3s; }
+.res-side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 3px; }
+@media (max-width: 720px) {
+  .title-menu { grid-template-columns: repeat(3, 128px); }
+  .title-menu .px-btn { padding: 7px 2px 9px; }
+  .title-card { width: 190px; }
+}
+.hist .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.daily .t16 { font-size: 24px; line-height: 24px; }
+
+.chat-btn { font-size: 24px; }
+.chat-menu { position: fixed; z-index: 21; top: calc(var(--sat) + 50px); left: calc(50% - 200px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; animation: popin .12s ease-out; }
