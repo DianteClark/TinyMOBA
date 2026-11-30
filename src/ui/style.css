@@ -232,9 +232,9 @@ canvas.spr { image-rendering: pixelated; image-rendering: crisp-edges; display: 
 
 /* ---------- results ---------- */
 .results-head { text-align: center; }
-.results-head .big { font-size: 72px; line-height: 72px; text-shadow: 0 4px 0 #120e20; }
+.results-head .big { font-size: 48px; line-height: 50px; text-shadow: 0 4px 0 #120e20; }
 .table { width: 100%; border-collapse: collapse; font-size: 24px; }
-.table td, .table th { padding: 4px 6px; text-align: center; white-space: nowrap; font-weight: normal; }
+.table td, .table th { padding: 1px 6px; text-align: center; white-space: nowrap; font-weight: normal; }
 .table th { color: var(--dim); }
 .table tr.me td { color: var(--gold); }
 .table td.nm { text-align: left; }
