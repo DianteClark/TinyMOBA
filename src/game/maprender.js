@@ -98,13 +98,14 @@ export class MapRenderer {
     const walls = [];
     for (const r of m.rooms) {
       const b = BIOMES[r.biome];
+      const skip = new Set(r.marks.filter((k) => k.ch === 'X' || k.ch === 'K').map((k) => k.tx + ',' + k.ty));
       for (let y = 0; y < RH; y++) {
         for (let x = 0; x < RW; x++) {
           const tx = r.x0 + x, ty = r.y0 + y;
           const i = m.idx(tx, ty);
           if (m.tiles[i] !== WALL) continue;
-          // the core's footprint is drawn by the core itself
-          if (r.core && Math.abs(tx * T + 8 - r.core.x) < 17 && Math.abs(ty * T + 8 - r.core.y) < 17) continue;
+          // the core's and towers' footprints are drawn by those entities
+          if (skip.has(tx + ',' + ty)) continue;
           const w = b.walls[m.var[i] % b.walls.length];
           walls.push({ x: tx * T, y: ty * T, sx: w[0] * T, sy: w[1] * T, sort: ty * T + T });
         }

@@ -101,7 +101,7 @@ function minionAI(game, c, dt) {
 function attack(game, c, t, def) {
   if (def.atk === 'melee') {
     const dx = t.x - c.x, dy = t.y - c.y, d = Math.hypot(dx, dy) || 1;
-    const siege = t.type === 'tower' || t.type === 'core' ? 1.8 : 1;
+    const siege = t.type === 'tower' || t.type === 'core' ? (c.siege ? 3.5 : 2.2) : 1;
     hitUnit(game, t, { dmg: c.dmg * siege, owner: c.id, team: c.team, el: c.element, elChance: 0.5, kb: 40, dx: dx / d, dy: dy / d, kind: 'melee' });
     game.emit({ t: 'bite', x: (c.x + t.x) / 2, y: (c.y + t.y) / 2 - 6 });
   } else {
@@ -110,7 +110,7 @@ function attack(game, c, t, def) {
     const sp = 200;
     game.spawn({
       type: 'proj', kind: 'bullet', team: c.team, owner: c.id, ownerUnit: c.id, x: sx, y: sy, vx: (dx / d) * sp, vy: (dy / d) * sp,
-      dmg: c.dmg * (t.type === 'tower' || t.type === 'core' ? 1.8 : 1), el: c.element, elChance: 0.4, kb: 25, life: (def.range + 30) / sp, pierce: 0, bounce: 0, hit: [],
+      dmg: c.dmg * (t.type === 'tower' || t.type === 'core' ? (c.siege ? 3.5 : 2.2) : 1), el: c.element, elChance: 0.4, kb: 25, life: (def.range + 30) / sp, pierce: 0, bounce: 0, hit: [],
       sprite: def.proj || null, strip: def.proj ? null : 'forest/weapons/bullets/normal_bullets/pistol_&_smg_bullet', minion: true,
     });
   }

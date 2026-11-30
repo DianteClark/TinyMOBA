@@ -90,7 +90,7 @@ export class Game {
       if (room.tower) {
         const inner = room.role === 'corner';
         this.spawn(this.unitBase({
-          type: 'tower', team: room.team, x: room.tower.x, y: room.tower.y + 8, r: 9, hp: inner ? 2600 : 2200, maxHp: inner ? 2600 : 2200,
+          type: 'tower', team: room.team, x: room.tower.x, y: room.tower.y + 8, r: 9, hp: inner ? 2400 : 2000, maxHp: inner ? 2400 : 2000,
           room: room.id, lane: room.lane, inner, cd: 0, target: null, ramp: 0, hitH: 20, frame: 0,
         }));
         // tower footprint blocks movement
@@ -98,7 +98,7 @@ export class Game {
         this.map.tiles[this.map.idx(tx, ty)] = 2;
       }
       if (room.core) {
-        this.spawn(this.unitBase({ type: 'core', team: room.team, x: room.core.x, y: room.core.y + 10, r: 16, hp: 5000, maxHp: 5000, room: room.id, shielded: true, cd: 0, hitH: 18 }));
+        this.spawn(this.unitBase({ type: 'core', team: room.team, x: room.core.x, y: room.core.y + 10, r: 16, hp: 4000, maxHp: 4000, room: room.id, shielded: true, cd: 0, hitH: 18 }));
       }
     }
     this.map.version++;
@@ -600,6 +600,8 @@ export class Game {
     }
   }
 
+  structureMul() { return this.overtime ? 2 : 1; }
+
   updateShields() {
     for (const core of this.units) {
       if (core.type !== 'core') continue;
@@ -688,7 +690,7 @@ export class Game {
     t.target = cur ? cur.id : null;
     if (cur && t.cd <= 0) {
       t.cd = 1.05;
-      const dmg = 58 * (1 + Math.min(1.5, t.ramp * 0.3)) * (this.overtime ? 1.3 : 1) * (cur.type === 'creature' && !cur.rider ? 0.85 : 1);
+      const dmg = 58 * (1 + Math.min(1.5, t.ramp * 0.3)) * (this.overtime ? 1.3 : 1) * (cur.type === 'creature' && !cur.rider ? (cur.siege ? 0.45 : 0.6) : 1);
       t.ramp++;
       const sx = t.x, sy = t.y - 46;
       const dx = cur.x - sx, dy = cur.y - 8 - sy, d = Math.hypot(dx, dy) || 1;
@@ -872,7 +874,7 @@ export class Game {
   // ------------------------------------------------------------ waves, camps, shifts
   updateSpawns(dt) {
     if (this.time >= this.nextWave) {
-      this.nextWave += WAVE_EVERY;
+      this.nextWave += this.overtime ? 20 : WAVE_EVERY;
       this.waveNo++;
       for (const team of ['blue', 'red']) for (const lane of ['top', 'bot']) this.spawnWave(team, lane);
     }
@@ -901,8 +903,12 @@ export class Game {
     if (this.time >= MATCH_LEN + 300) {
       const cores = this.units.filter((u) => u.type === 'core');
       const b = cores.find((c) => c.team === 'blue'), r = cores.find((c) => c.team === 'red');
+      const towers = (team) => this.units.filter((u) => u.type === 'tower' && u.team === team && !u.dead).length;
+      const sb = towers('blue') * 1000 + (b.hp / b.maxHp) * 900 + this.score.blue;
+      const sr = towers('red') * 1000 + (r.hp / r.maxHp) * 900 + this.score.red;
       this.over = true;
-      this.winner = b.hp / b.maxHp >= r.hp / r.maxHp ? 'blue' : 'red';
+      this.winner = sb >= sr ? 'blue' : 'red';
+      this.addFeed('Time! Decided by towers, core HP and kills', 'none');
     }
   }
 
@@ -912,16 +918,20 @@ export class Game {
     const laner = this.rangers.find((r) => r.team === team && r.lane === lane);
     let units = SQUADS.basic.units.slice();
     if (laner && laner.squad && laner.squad !== 'basic' && SQUADS[laner.squad]) units = units.slice(0, 2).concat(SQUADS[laner.squad].units);
-    if (this.waveNo % 3 === 0 && units.length < 7) units.push('slime');
     const minute = this.time / 60;
+    for (let k = 0; k < Math.floor(minute / 4); k++) units.push(k % 2 ? 'archer' : 'slime');
+    const siege = (minute >= 5 && this.waveNo % 2 === 0) || this.overtime;
+    if (siege) units.push('boulder');
     units.forEach((kind, i) => {
       const p0 = path[0];
       const c = this.makeCreature(kind, team, p0.x + ((i % 3) - 1) * 10, p0.y + Math.floor(i / 3) * 10 * (lane === 'top' ? 1 : -1), 'minion');
       c.lane = lane;
       c.path = path;
       c.pathI = 1;
-      c.maxHp = c.hp = Math.round(c.hp * (1 + minute * 0.07));
-      c.dmg *= 1 + minute * 0.05 + (this.overtime ? 0.5 : 0);
+      const buff = this.teamBuff[team] > 0 ? 1.4 : 1;
+      c.maxHp = c.hp = Math.round(c.hp * (1 + minute * 0.07) * buff);
+      c.dmg *= (1 + minute * 0.05 + (this.overtime ? 0.5 : 0)) * buff;
+      if (kind === 'boulder') c.siege = true;
     });
   }
 

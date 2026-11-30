@@ -234,7 +234,7 @@ export class BotBrain {
     const u = g.rangerUnit(r);
     const hpR = r.body ? (u.hp / u.maxHp + r.hp / r.maxHp) / 2 : r.hp / r.maxHp;
     if (hpR < this.diff.retreat || (this.goal === 'recall' && hpR < 0.9)) { this.goal = 'recall'; return; }
-    if (r.gold > 600 && !g.nearestEnemy(u.x, u.y, 160, r.team, (e) => e.type === 'ranger') && this.rng.next() < this.diff.smartBuy * 0.2) { this.goal = 'recall'; return; }
+    if (r.gold > 650 && (hpR < 0.75 || r.gold > 1100) && !g.nearestEnemy(u.x, u.y, 160, r.team, (e) => e.type === 'ranger') && this.rng.next() < this.diff.smartBuy * 0.5) { this.goal = 'recall'; return; }
     // defend if enemies are in our base or at our inner tower
     const base = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
     const invaders = g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && (e.type === 'ranger' || e.type === 'creature') && g.map.roomAt(e.x, e.y) === base);
@@ -365,6 +365,18 @@ export class BotBrain {
     const g = this.game, r = this.r;
     const build = this.pers.build;
     let guard = 0;
+    if (this.buildI >= build.length * 2) {
+      // build finished: pour leftover gold into tuning on both guns
+      for (const slot of [0, 1]) {
+        if (slot === 1 && r.stage < 1) continue;
+        const w = r.weapons[slot];
+        for (const opt of ['damage', 'rate', 'critup', 'range']) {
+          const cost = g.upgradeCost(r, 'stats', opt, w);
+          if (w.upgrades.stats[opt] < 3 && r.gold >= cost) g.buy(r, { slot, cat: 'stats', opt });
+        }
+      }
+      return;
+    }
     while (this.buildI < build.length * 2 && guard++ < 6) {
       const [cat, opt] = build[this.buildI % build.length];
       const slot = this.buildI >= build.length && r.stage >= 1 ? 1 : 0;

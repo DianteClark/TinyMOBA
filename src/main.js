@@ -19,6 +19,7 @@ async function boot() {
   if (q.has('seed')) { const { RNG } = await import('./game/rng.js'); const r = new RNG(+q.get('seed')); Math.random = () => r.next(); }
   if (q.has('quick')) {
     const cfg = app.buildBotMatch({ difficulty: q.get('d') || 'ranger' });
+    cfg.noTips = true;
     if (q.has('bots')) { cfg.players[0].human = false; cfg.players[0].bot = { difficulty: q.get('d') || 'ranger', personality: 'pusher' }; }
     app.startMatch(cfg);
     const m = app.match;
@@ -31,3 +32,7 @@ async function boot() {
   window.__ready = true;
 }
 boot();
+
+if ('serviceWorker' in navigator && !location.search.includes('nosw') && location.hostname !== 'localhost') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

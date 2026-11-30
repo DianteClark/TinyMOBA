@@ -95,11 +95,44 @@ export class WorldView {
     this.drawZones(g);
     this.drawTraps(g);
     this.drawSorted(g);
+    this.drawGhost(g);
     this.drawProjectiles(g);
     this.fx.draw(g, this.time);
     this.drawOverlays(g);
     this.fx.drawTexts(g);
     this.drawShiftWarning(g);
+  }
+
+  // Faint silhouette of the local player drawn over walls/props so you never lose yourself.
+  drawGhost(g) {
+    const me = this.me;
+    if (!me || me.dead) return;
+    const u = this.game.rangerUnit(me);
+    const [x, y] = this.pos(u);
+    if (!this.occluded(x, y, u.r || 6)) return;
+    g.globalAlpha = 0.4;
+    if (u === me) {
+      const key = this.rangerFrames(me).idle[0];
+      const [w, h] = frameSize(key);
+      const wk = whiteFrame(key);
+      if (wk) g.drawImage(wk, Math.round(x - w / 2), Math.round(y - h + 6));
+    } else {
+      const d = CREATURES[u.kind];
+      const key = anim(d.dir, d.idle)[0];
+      const [w, h] = frameSize(key);
+      const wk = whiteFrame(key);
+      if (wk) g.drawImage(wk, Math.round(x - w / 2), Math.round(y - h + Math.round(h * 0.08) - (u.z || 0)));
+    }
+    g.globalAlpha = 1;
+  }
+
+  occluded(x, y, r) {
+    const m = this.game.map;
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    for (const dx of [-1, 0, 1]) if (m.get(tx + dx, ty + 1) === 2 && Math.abs((tx + dx) * T + 8 - x) < 8 + r) return true;
+    for (const p of m.props) if (p.y > y && p.y - p.tall < y - 4 && Math.abs(p.x - x) < p.rect[2] / 2) return true;
+    for (const c of this.game.units) if (c.type === 'core' && y < c.y && y > c.y - 56 && Math.abs(c.x - x) < 34) return true;
+    return false;
   }
 
   inView(x, y, pad = 0) {
@@ -473,7 +506,12 @@ export class WorldView {
     const s = 0.5;
     const dw = w * s, dh = h * s;
     const fx = Assets.frames[key];
+    // fade the house when the local player is behind it
+    const me = this.me ? this.game.rangerUnit(this.me) : null;
+    const behind = me && !this.me.dead && me.y < y && Math.abs(me.x - x) < dw / 2 + 4 && me.y > y - dh;
+    if (behind) g.globalAlpha = 0.45;
     g.drawImage(Assets.atlas, fx[0], fx[1], fx[2], fx[3], Math.round(x - dw / 2), Math.round(y - dh + 6), dw, dh);
+    g.globalAlpha = 1;
     if (c.hurtT > 0) { g.globalAlpha = 0.3; g.fillStyle = '#fff'; g.fillRect(Math.round(x - dw / 2 + 6), Math.round(y - dh + 20), dw - 12, dh - 26); g.globalAlpha = 1; }
     // team banner
     g.fillStyle = TEAM_C[c.team];

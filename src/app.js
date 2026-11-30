@@ -95,7 +95,7 @@ export class App {
     this.controls.enabled = true;
     this.controls.releaseAll();
     this.match = new Match(this, cfg);
-    if (!this.profile.seenTutorial) this.menus.showTips();
+    if (!this.profile.seenTutorial && !cfg.noTips) this.menus.showTips();
   }
 
   onMatchEnd(match) {

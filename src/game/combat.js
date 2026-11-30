@@ -561,6 +561,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.role === 'jungle' && !u.rider) { u.aggro = ownerId; u.calm = 0; }
   }
   if (u.markT > 0) amt *= 1.15;
+  if ((u.type === 'tower' || u.type === 'core') && game.overtime) amt *= 2;
   // bodies soak tower hits worse (towers hit bodies 1.5x)
   if (opt.kind === 'tower' && u.type === 'creature' && u.rider) amt *= 1.5;
   amt = Math.max(1, amt);
