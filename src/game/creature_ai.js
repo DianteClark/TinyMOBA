@@ -182,7 +182,7 @@ export function useSkill(game, c, rider, input) {
   const def = CREATURES[c.kind];
   const skill = def.skill;
   if (!skill) return false;
-  c.skillCd = SKILLS[skill].cd;
+  c.skillCd = SKILLS[skill].cd * (game.mods && game.mods.has('frenzy') ? 0.5 : 1);
   let ax = input.ax, ay = input.ay;
   if (rider) {
     if (Math.hypot(ax, ay) < 0.1) { ax = rider.aimX; ay = rider.aimY; }

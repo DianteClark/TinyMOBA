@@ -893,7 +893,7 @@ export class WorldView {
     g.font = '16px BoldPixels';
     g.textAlign = 'center';
     const isMe = this.me && r.id === this.me.id;
-    const name = isMe ? lv : `${lv} ${r.name}`;
+    const name = isMe ? lv : `${lv} ${r.rival ? '★' : ''}${r.name}`;
     label(g, name, x, y, isMe ? '#ffc83a' : c);
   }
 

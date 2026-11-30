@@ -443,9 +443,13 @@ export function blast(game, x, y, rad, dmg, team, ownerId, el, kb, crit = 0, del
 }
 
 // ---------------------------------------------------------------- hits, damage, statuses
+// active mutators for the current match (set by Game)
+let MODS = new Set();
+export function setCombatMods(m) { MODS = m || new Set(); }
+
 export function knock(u, vx, vy) {
   if (u.type === 'tower' || u.type === 'core') return;
-  let m = 1;
+  let m = MODS.has('knockback') ? 1.6 : 1;
   if (u.passive === 'heavy') m = 0.3;
   if (u.shellT > 0) m = 0;
   if (u.type === 'creature' && u.tier === 'boss') m *= 0.4;
@@ -564,6 +568,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
   }
   if (u.markT > 0) amt *= 1.15;
   if (u.type === 'tower' || u.type === 'core') amt *= game.overtime ? 2 : game.time > 720 ? 1.3 : 1;
+  if (MODS.has('glass')) amt *= 1.4;
   // bodies soak tower hits worse (towers hit bodies 1.5x)
   if (opt.kind === 'tower' && u.type === 'creature' && u.rider) amt *= 1.5;
   amt = Math.max(1, amt);

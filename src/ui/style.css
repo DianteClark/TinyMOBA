@@ -315,3 +315,11 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 
 .chat-btn { font-size: 24px; }
 .chat-menu { position: fixed; z-index: 21; top: calc(var(--sat) + 50px); left: calc(50% - 200px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; animation: popin .12s ease-out; }
+
+.ladder-card { padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.ladder-track { display: flex; gap: 3px; margin-top: 2px; }
+.ladder-track i { flex: 1; height: 6px; background: #1a1430; border: 1px solid #120e20; }
+.ladder-track i.done { background: var(--gold); }
+.ladder-track i.cur { background: #ff8a3a; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .4; } }
+.setup .seg .px-btn { padding-left: 2px; padding-right: 2px; }

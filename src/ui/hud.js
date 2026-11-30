@@ -92,7 +92,7 @@ export class HUD {
   topBar(g, game, me, W, s) {
     const cx = W / 2, y = Math.max(s.t, 6) + 4;
     const t = game.time;
-    const remain = Math.max(0, MATCH_LEN - t);
+    const remain = Math.max(0, (game.matchLen || MATCH_LEN) - t);
     const mm = Math.floor(remain / 60), ss = Math.floor(remain % 60);
     const txt = game.overtime ? 'OT' : `${mm}:${String(ss).padStart(2, '0')}`;
     panel(g, cx - 80, y - 2, 160, 36);

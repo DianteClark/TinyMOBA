@@ -9,7 +9,7 @@ import { BIOMES, BIOME_IDS } from '../data/biomes.js';
 import { RANGERS, ACTIVES, STAGES, LEVEL_XP, MAX_LEVEL, RANGER_BASE_HP, RANGER_HP_PER_LEVEL, RANGER_SPEED } from '../data/rangers.js';
 import { UPGRADES } from '../data/weapons.js';
 import { moveUnit, onFallTile, safeGround, unstick, tileAt, collides } from './physics.js';
-import { newWeapon, updateGuns, updateProjectiles, updateStatus, updateKnock, speedMul, canAct, damage, healUnit, blast, knock, wstats, startReload, hitUnit } from './combat.js';
+import { setCombatMods, newWeapon, updateGuns, updateProjectiles, updateStatus, updateKnock, speedMul, canAct, damage, healUnit, blast, knock, wstats, startReload, hitUnit } from './combat.js';
 import { updateCreature, useSkill, updateSkillState } from './creature_ai.js';
 
 export const TICK = 1 / 30;
@@ -22,6 +22,12 @@ export class Game {
   constructor(cfg) {
     this.cfg = cfg;
     this.seed = cfg.seed || 1;
+    // modes and mutators (Rush, Ladder rungs)
+    this.mode = cfg.mode || 'classic';
+    this.mods = new Set(cfg.mutators || []);
+    if (this.mode === 'rush') this.mods.add('rush');
+    this.matchLen = this.mods.has('rush') ? 8 * 60 : MATCH_LEN;
+    setCombatMods(this.mods);
     this.rng = new RNG(this.seed ^ 0x9e3779b9);
     this.weapons = cfg.weapons;
     this.map = new GameMap(this.seed, cfg.baseBiome || 'forest');
@@ -54,6 +60,11 @@ export class Game {
     this.computeLanePaths();
     this.setupJungle();
     for (const p of cfg.players) this.addRanger(p);
+    if (this.mods.has('rush')) {
+      for (const r of this.rangers) { r.gold = 700; while (r.level < 5) this.giveXp(r, LEVEL_XP(r.level), true); r.hp = r.maxHp; }
+      for (const u of this.units) if (u.type === 'tower' || u.type === 'core') { u.maxHp = Math.round(u.maxHp * 0.75); u.hp = u.maxHp; }
+    }
+    if (this.mods.has('crabfest')) for (const c of this.camps) if (c.boss) c.respawn = 60;
   }
 
   // ------------------------------------------------------------ entity plumbing
@@ -170,7 +181,7 @@ export class Game {
       active: 0, swapT: 0, aimX: 1, aimY: 0,
       body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, actCd: 2, guard: 0, guardT: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
-      squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null,
+      squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null, rival: !!p.rival,
       stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0, actives: 0, maxStreak: 0, bigHit: 0, towers: 0, crabs: 0 },
       hitH: 9,
     }));
@@ -236,6 +247,7 @@ export class Game {
   // ------------------------------------------------------------ step
   step(dt = TICK) {
     if (this.over) return;
+    setCombatMods(this.mods);
     this.time += dt;
     this.tick++;
     if (this.timers.length) {
@@ -336,7 +348,7 @@ export class Game {
         let dx = mx, dy = my;
         if (Math.hypot(dx, dy) < 0.1) { dx = r.facing; dy = 0; }
         const l = Math.hypot(dx, dy); r.dodgeX = dx / l; r.dodgeY = dy / l;
-        r.dodgeT = 0.24; r.dodgeCd = 3.2;
+        r.dodgeT = 0.24; r.dodgeCd = this.mods.has('frenzy') ? 1.9 : 3.2;
         this.emit({ t: 'dodge', id: r.id, x: r.x, y: r.y });
       }
     }
@@ -488,7 +500,7 @@ export class Game {
   rangerActive(r, input) {
     const A = ACTIVES[r.ranger];
     if (!A) return;
-    r.actCd = A.cd * (r.stage >= 2 ? 0.85 : 1);
+    r.actCd = A.cd * (r.stage >= 2 ? 0.85 : 1) * (this.mods.has('frenzy') ? 0.5 : 1);
     let ax = input.ax, ay = input.ay;
     if (Math.hypot(ax, ay) < 0.1) { ax = r.aimX; ay = r.aimY; }
     let l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
@@ -688,7 +700,7 @@ export class Game {
     r.stats.deaths++;
     // deaths cost more as the match goes on, so late fights decide games
     const base = 5 + r.level * 1.25 + (this.time / 60) * 1.1;
-    r.respawnT = Math.min(38, base) * (r.ranger === 'purple' ? 0.7 : 1);
+    r.respawnT = Math.min(38, base) * (r.ranger === 'purple' ? 0.7 : 1) * (this.mods.has('rush') ? 0.7 : 1);
     this.emit({ t: 'death', id: r.id, x: r.x, y: r.y, by: kr ? kr.id : null });
     const enemy = r.team === 'blue' ? 'red' : 'blue';
     this.score[enemy]++;
@@ -975,12 +987,12 @@ export class Game {
   // ------------------------------------------------------------ waves, camps, shifts
   updateSpawns(dt) {
     if (this.time >= this.nextWave) {
-      this.nextWave += this.overtime ? 20 : WAVE_EVERY;
+      this.nextWave += this.overtime ? 20 : WAVE_EVERY * (this.mods.has('rush') ? 0.75 : 1);
       this.waveNo++;
       for (const team of ['blue', 'red']) for (const lane of ['top', 'bot']) this.spawnWave(team, lane);
     }
     for (const c of this.camps) {
-      if (c.ent) { const e = this.ents.get(c.ent); if (!e || e.state === 'dead' || e.rider || e.state === 'downed') { if (e && e.state === 'downed') continue; c.ent = null; c.respawn = c.boss ? 150 : 55; } continue; }
+      if (c.ent) { const e = this.ents.get(c.ent); if (!e || e.state === 'dead' || e.rider || e.state === 'downed') { if (e && e.state === 'downed') continue; c.ent = null; c.respawn = c.boss ? (this.mods.has('crabfest') ? 75 : 150) : 55; } continue; }
       c.respawn -= dt;
       if (c.respawn <= 0) this.spawnCamp(c);
     }
@@ -995,7 +1007,7 @@ export class Game {
       this.shiftWarn = null;
       this.nextShift += SHIFT_EVERY;
     }
-    if (!this.overtime && this.time >= MATCH_LEN) {
+    if (!this.overtime && this.time >= this.matchLen) {
       this.overtime = true;
       this.updateShields();
       this.emit({ t: 'overtime' });
@@ -1011,7 +1023,7 @@ export class Game {
         if (c.hp <= 0) { c.hp = 1; damage(this, c, 5, null, c.team === 'blue' ? 'red' : 'blue', { kind: 'dot' }); }
       }
     }
-    if (this.time >= MATCH_LEN + 300) {
+    if (this.time >= this.matchLen + (this.mods.has('rush') ? 180 : 300)) {
       const cores = this.units.filter((u) => u.type === 'core');
       const b = cores.find((c) => c.team === 'blue'), r = cores.find((c) => c.team === 'red');
       const towers = (team) => this.units.filter((u) => u.type === 'tower' && u.team === team && !u.dead).length;
@@ -1037,6 +1049,7 @@ export class Game {
     const enemy = team === 'blue' ? 'red' : 'blue';
     const breached = this.units.some((u) => u.type === 'tower' && u.team === enemy && u.inner && u.lane === lane && u.dead);
     if (breached) units.push('boulder', minute >= 9 ? 'boulder' : 'archer');
+    if (this.mods.has('swarm')) units.push('slime', 'archer', 'slime');
     units.forEach((kind, i) => {
       const p0 = path[0];
       const c = this.makeCreature(kind, team, p0.x + ((i % 3) - 1) * 10, p0.y + Math.floor(i / 3) * 10 * (lane === 'top' ? 1 : -1), 'minion');
@@ -1053,11 +1066,13 @@ export class Game {
 
   makeCreature(kind, team, x, y, role) {
     const d = CREATURES[kind];
+    const giant = role === 'jungle' && this.mods.has('giants');
     return this.spawn(this.unitBase({
       type: 'creature', kind, team, role, tier: d.tier, x, y, r: d.r, hp: d.hp, maxHp: d.hp, speed: d.speed, dmg: d.dmg,
       passive: d.passive || 'none', fly: !!d.fly, state: 'walk', downT: 0, deadT: 0, rider: null,
       atkCd: 0, skillCd: 2, aggro: null, calm: 0, path: null, pathI: 0, target: null, repath: 0,
       hitH: Math.min(14, d.r + 2), element: d.element || null, safeX: x, safeY: y,
+      ...(giant ? { hp: Math.round(d.hp * 1.6), maxHp: Math.round(d.hp * 1.6), dmg: d.dmg * 1.25 } : {}),
     }));
   }
 

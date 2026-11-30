@@ -5,7 +5,8 @@ import { Controls } from './core/input.js';
 import { initAudio, setSound, sfx, playMusic, ambience } from './core/audio.js';
 import { Assets } from './core/assets.js';
 import { buildWeaponCatalog } from './data/weapons.js';
-import { RANGER_IDS } from './data/rangers.js';
+import { RANGER_IDS, RANGERS } from './data/rangers.js';
+import { LADDER, MUTATORS, ladderReward } from './data/ladder.js';
 import { loadProfile, saveProfile } from './core/storage.js';
 import { Match } from './match.js';
 import { pickBotLoadout, PERSONALITIES } from './game/bot.js';
@@ -148,6 +149,22 @@ export class App {
     return cfg;
   }
 
+  // Mode-aware match builder for the loadout screen.
+  buildModeMatch(mode, rungI = 0) {
+    if (mode === 'rush') { const cfg = this.buildBotMatch({}); cfg.mode = 'rush'; return cfg; }
+    if (mode === 'ladder') {
+      const R = LADDER[rungI];
+      const cfg = this.buildBotMatch({ difficulty: R.diff, allyDifficulty: R.diff === 'ultra' ? 'veteran' : R.diff });
+      cfg.mutators = R.mut.filter((k) => k !== 'none');
+      if (cfg.mutators.includes('rush')) cfg.mode = 'rush';
+      cfg.ladder = rungI;
+      const rival = cfg.players.find((p) => p.team === 'red');
+      if (rival) { rival.name = R.rival; rival.ranger = R.ranger; rival.rival = true; }
+      return cfg;
+    }
+    return this.buildBotMatch({});
+  }
+
   // Keep the screen on during matches (Screen Wake Lock, iOS 16.4+).
   async keepAwake(on) {
     try {
@@ -168,6 +185,11 @@ export class App {
     this.match = new Match(this, cfg);
     this.menus.hide();
     if (!this.profile.seenTutorial && !cfg.noTips && !cfg.tutorial) this.menus.showTips();
+    if (cfg.ladder !== undefined) {
+      const R = LADDER[cfg.ladder];
+      const muts = (cfg.mutators || []).map((k) => MUTATORS[k].name).join(' + ') || 'Standard';
+      setTimeout(() => this.match && this.match.hud.say(`RUNG ${cfg.ladder + 1}: ${R.rival.toUpperCase()}`, RANGERS[R.ranger].color, 3, `${muts} · "${R.line}"`), 2600);
+    } else if (cfg.mode === 'rush') setTimeout(() => this.match && this.match.hud.say('RUSH', '#ff8a3a', 2.5, '8 minutes. Go!'), 2600);
     if (cfg.tutorial) { this.profile.seenTutorial = true; this.save(); }
     return this.match;
   }
@@ -195,6 +217,12 @@ export class App {
       p.stats.bodies += me.stats.bodies;
     }
     const summary = applyMatch(p, me, won, game, !!match.cfg.online);
+    if (match.cfg.ladder !== undefined) {
+      const i = match.cfg.ladder;
+      const first = won && (p.ladder || 0) <= i;
+      if (first) { p.ladder = i + 1; summary.dailyStars += ladderReward(i); }
+      summary.ladder = { i, won, first, reward: first ? ladderReward(i) : 0, rival: LADDER[i].rival, last: i === LADDER.length - 1 };
+    }
     if (me) { stars += summary.dailyStars; p.stars += summary.dailyStars; }
     this.save();
     this.menus.results(game, me, won, stars, !!match.cfg.online, summary);

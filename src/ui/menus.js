@@ -7,6 +7,7 @@ import { RANGERS, RANGER_IDS, STAGES, ACTIVES } from '../data/rangers.js';
 import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons.js';
 import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
 import { DIFFICULTY } from '../game/bot.js';
+import { LADDER, MUTATORS, ladderReward } from '../data/ladder.js';
 import { exportCode, importCode } from '../core/storage.js';
 import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS } from '../core/progress.js';
 
@@ -241,11 +242,14 @@ export class Menus {
   setup() {
     const s = el('div', 'screen');
     const tb = this.topbar('LOADOUT', () => this.title());
-    tb.appendChild(button('START ▶', 'gold', () => this.app.startMatch(this.app.buildBotMatch({}))));
+    const mode = this.p.settings.mode || 'classic';
+    const rungI = Math.min(LADDER.length - 1, this.p.ladder || 0);
+    tb.appendChild(button(mode === 'ladder' ? 'FIGHT ▶' : 'START ▶', 'gold', () => this.app.startMatch(this.app.buildModeMatch(mode, rungI))));
     s.appendChild(tb);
     const grid = el('div', 'setup grow');
     // left: rangers + lane + difficulty
     const left = el('div', 'col scroll');
+    left.appendChild(this.segmented([['classic', 'CLASSIC'], ['rush', 'RUSH'], ['ladder', 'LADDER']], mode, (v) => { this.p.settings.mode = v; this.app.save(); sfx('uiselect'); this.setup(); }));
     left.appendChild(el('div', 'section-label', 'RANGER'));
     const rg = el('div', 'ranger-grid');
     const lo = this.p.loadout;
@@ -268,6 +272,27 @@ export class Menus {
     grid.appendChild(left);
     // right: weapons + squad + start
     const right = el('div', 'col scroll');
+    if (mode === 'ladder') {
+      const R = LADDER[rungI];
+      const card = el('div', 'ladder-card px-panel');
+      const top = el('div', 'row');
+      top.appendChild(sprite(rangerFrames(R.ranger, rungI >= 7 ? 2 : rungI >= 4 ? 1 : 0), 2));
+      const info = el('div', 'col grow');
+      info.appendChild(el('div', 't8 dim', `RUNG ${rungI + 1} / ${LADDER.length}${(this.p.ladder || 0) > rungI ? ' · CLEARED' : ''}`));
+      info.appendChild(el('div', 't16', `<span style="color:${RANGERS[R.ranger].color}">${R.rival}</span> <span class="dim">· ${DIFFICULTY[R.diff].name}</span>`));
+      info.appendChild(el('div', 't8 dim', `"${R.line}"`));
+      top.appendChild(info);
+      card.appendChild(top);
+      for (const k of R.mut) card.appendChild(el('div', 't8', `<span class="gold-t">${MUTATORS[k].name.toUpperCase()}</span> ${MUTATORS[k].desc}`));
+      card.appendChild(el('div', 't8 gold-t', (this.p.ladder || 0) > rungI ? 'Replay for fun' : `First clear: +${ladderReward(rungI)}★`));
+      // ladder track
+      const track = el('div', 'ladder-track');
+      for (let i = 0; i < LADDER.length; i++) track.appendChild(el('i', i < (this.p.ladder || 0) ? 'done' : i === rungI ? 'cur' : ''));
+      card.appendChild(track);
+      right.appendChild(card);
+    } else if (mode === 'rush') {
+      right.appendChild(el('div', 'ladder-card px-panel t8', `<span class="gold-t">RUSH</span> 8 minute match. Everyone starts SUPER with 700 gold, waves come faster and towers are weaker.`));
+    }
     right.appendChild(el('div', 'section-label', 'GUNS'));
     right.appendChild(this.weaponSlot('PRIMARY', lo.primary, () => this.armory('primary')));
     right.appendChild(this.weaponSlot('SIDEARM', lo.sidearm, () => this.armory('sidearm')));
@@ -664,6 +689,10 @@ export class Menus {
     head.appendChild(el('div', 't16 dim', `${mins}:${String(secs).padStart(2, '0')} · Blue ${game.score.blue} - ${game.score.red} Red · <span class="gold-t">+${stars} ★</span>`));
     s.appendChild(head);
     const wrap = el('div', 'scroll grow');
+    if (summary && summary.ladder) {
+      const L = summary.ladder;
+      head.appendChild(el('div', 't16 ' + (L.won ? 'gold-t' : 'dim'), L.won ? (L.first ? (L.last ? `LADDER CONQUERED! +${L.reward}★` : `Rung ${L.i + 1} cleared: ${L.rival} is beaten. +${L.reward}★`) : `${L.rival} beaten again.`) : `${L.rival} holds rung ${L.i + 1}. Run it back.`));
+    }
     if (summary && (summary.highlights.length || summary.daily.length || summary.mastery)) {
       const box = el('div', 'res-sum');
       if (summary.highlights.length) {
@@ -703,7 +732,8 @@ export class Menus {
     const r = el('div', 'row');
     r.style.justifyContent = 'center';
     r.appendChild(button('MENU', '', () => this.title()));
-    r.appendChild(button(online ? 'ONLINE' : 'PLAY AGAIN', 'gold', () => (online ? this.online() : this.app.startMatch(this.app.buildBotMatch({})))));
+    const again = summary && summary.ladder ? (summary.ladder.won && !summary.ladder.last ? 'NEXT RUNG' : 'REMATCH') : 'PLAY AGAIN';
+    r.appendChild(button(online ? 'ONLINE' : again, 'gold', () => (online ? this.online() : this.app.startMatch(this.app.buildModeMatch(this.p.settings.mode || 'classic', Math.min(LADDER.length - 1, this.p.ladder || 0))))));
     s.appendChild(r);
     this.mount(s);
   }
