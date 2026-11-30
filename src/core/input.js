@@ -63,7 +63,7 @@ export class Controls {
     ];
   }
 
-  setVisible(id, v) { this.vis[id] = v; }
+  setVisible(id, v) { this.vis[id] = !!v; }
   isVisible(id) { return this.vis[id] !== false; }
 
   toCss(e) {

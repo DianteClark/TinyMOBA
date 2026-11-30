@@ -362,7 +362,7 @@ export class Game {
   canShop(r) {
     if (r.dead) return true;
     const room = this.map.roomAt(r.x, r.y);
-    return room && room.role === 'base' && room.team === r.team;
+    return !!(room && room.role === 'base' && room.team === r.team);
   }
 
   upgradeCost(r, cat, opt, w) {
@@ -498,6 +498,7 @@ export class Game {
       }
       case 'purple': {
         const dx = r.aimX, dy = r.aimY;
+        blast(this, x, y, 34, 30, r.team, r.id, null, 140);
         for (let d = 110; d > 10; d -= 8) {
           const nx = x + dx * d, ny = y + dy * d;
           if (safeGround(this.map, nx, ny)) { r.x = nx; r.y = ny; break; }
@@ -543,7 +544,7 @@ export class Game {
   onZero(u, killerId) {
     const killer = this.ents.get(killerId);
     const kr = killer ? (killer.type === 'ranger' ? killer : killer.rider ? this.ents.get(killer.rider) : null) : null;
-    if (u.type === 'ranger') return this.killRanger(u, kr);
+    if (u.type === 'ranger') return this.killRanger(u, kr, killer);
     if (u.type === 'creature') {
       if (u.rider) {
         const r = this.ents.get(u.rider);
@@ -610,7 +611,7 @@ export class Game {
     }
   }
 
-  killRanger(r, kr) {
+  killRanger(r, kr, src) {
     if (r.dead) return;
     r.dead = true;
     r.hp = 0;
@@ -628,7 +629,16 @@ export class Game {
       this.giveGold(kr, 140 + r.level * 10, r);
       this.giveXp(kr, 110 + r.level * 18);
       this.addFeed(`${kr.name} took down ${r.name}`, kr.team, { killer: kr.ranger, victim: r.ranger });
-    } else this.addFeed(`${r.name} was lost to the void`, enemy, { victim: r.ranger });
+    } else {
+      let how = 'was knocked out';
+      if (r.fellLast) how = 'was lost to the void';
+      else if (src && src.type === 'tower') how = 'was taken down by a tower';
+      else if (src && src.type === 'core') how = 'was zapped by a Tiny House';
+      else if (src && src.type === 'creature' && src.role === 'minion') how = 'was swarmed by minions';
+      else if (src && src.type === 'creature') how = `was mauled by a ${CREATURES[src.kind].name}`;
+      this.addFeed(`${r.name} ${how}`, enemy, { victim: r.ranger });
+    }
+    r.fellLast = false;
     for (const id in r.assist) {
       const a = this.ents.get(+id);
       if (!a || a === kr || a.type !== 'ranger' || a.team === r.team) continue;
@@ -804,7 +814,9 @@ export class Game {
       u.x = u.safeX; u.y = u.safeY;
       u.stunT = 0.5;
       u.invulnT = 0.6;
+      u.fellLast = true;
       damage(this, u, u.maxHp * 0.25, u.lastHit && this.time - u.lastHitT < 5 ? u.lastHit : null, 'none', { kind: 'fall' });
+      u.fellLast = false;
       unstick(this, u);
       return;
     }

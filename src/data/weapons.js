@@ -23,10 +23,10 @@ export const CLASSES = {
   heavy: { name: 'Heavy', dmg: 9, cd: 0.075, mag: 0, reload: 0, range: 122, speed: 300, spread: 7, bullet: 'heavy_bullet', kb: 12, energy: true, blurb: 'No mag: burns energy, then overheats.' },
   melee: { name: 'Melee', dmg: 34, cd: 0.46, mag: 0, reload: 0, range: 30, speed: 0, spread: 0, kb: 95, melee: true, blurb: 'No ammo. Big knockback, commits you.' },
   throw: { name: 'Throw', dmg: 46, cd: 0.8, mag: 3, reload: 2.2, range: 120, speed: 190, spread: 0, kb: 140, lob: true, aoe: 28, blurb: 'Lobbed blasts that shove crowds.' },
-  bow: { name: 'Bow', dmg: 22, cd: 0.38, mag: 1, reload: 0.32, range: 195, speed: 360, spread: 0, kb: 40, charge: true, pierce: 1, blurb: 'Hold to draw. Full draws pierce.' },
+  bow: { name: 'Bow', dmg: 38, cd: 0.38, mag: 1, reload: 0.32, range: 195, speed: 360, spread: 0, kb: 40, charge: true, pierce: 1, blurb: 'Hold to draw. Full draws pierce.' },
   crossbow: { name: 'Crossbow', dmg: 30, cd: 0.55, mag: 5, reload: 1.8, range: 175, speed: 400, spread: 1, kb: 45, pierce: 2, blurb: 'Bolts punch through lines.' },
-  launcher: { name: 'Launcher', dmg: 58, cd: 1.0, mag: 2, reload: 2.5, range: 165, speed: 220, spread: 0, kb: 170, aoe: 32, rocket: true, blurb: 'Rockets. Blast knocks you back too.' },
-  harpoon: { name: 'Harpoon', dmg: 36, cd: 1.0, mag: 1, reload: 1.3, range: 145, speed: 330, spread: 0, kb: -150, hook: true, blurb: 'Hooks a target and drags it to you.' },
+  launcher: { name: 'Launcher', dmg: 70, cd: 1.0, mag: 2, reload: 2.5, range: 165, speed: 220, spread: 0, kb: 170, aoe: 32, rocket: true, blurb: 'Rockets. Blast knocks you back too.' },
+  harpoon: { name: 'Harpoon', dmg: 50, cd: 0.9, mag: 1, reload: 1.05, range: 145, speed: 330, spread: 0, kb: -150, hook: true, blurb: 'Hooks a target and drags it to you.' },
 };
 
 // Class each kit folder maps to.
@@ -126,7 +126,7 @@ const SPECIALS = {
     desc: 'Soaks everything. Soaked foes take chain lightning and freeze.', proj: 'forest/weapons/bullets/water_bullets/pistol_&_smg_bullet',
   },
   'tiny_house/weapons/boomerang': {
-    name: 'Boomerang', cls: 'throw', trait: 'boomerang', dmg: 26, cd: 0.7, mag: 1, reload: 0.1, range: 120, speed: 230, kb: 40,
+    name: 'Boomerang', cls: 'throw', trait: 'boomerang', dmg: 34, cd: 0.7, mag: 1, reload: 0.1, range: 120, speed: 230, kb: 40,
     desc: 'Flies out and back, hitting twice. Catch it to throw again.', proj: 'tiny_house/weapons/boomerang',
   },
   'cave/weapons/heavy/heavy_14/heavy_14': {

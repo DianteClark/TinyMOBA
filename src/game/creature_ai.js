@@ -147,12 +147,13 @@ function jungleAI(game, c, dt) {
   } else if (home > 4) {
     c.state = 'return';
     steer(game, c, camp.x, camp.y, dt, 1.2);
-    c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.25 * dt);
+    // only regenerate once nobody has hurt it for a while (no infinite kiting stalemates)
+    if (game.time - (c.lastHurtAt || -99) > 3) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.25 * dt);
     if (home < 6) c.state = 'idle';
   } else {
     c.state = 'idle';
     c.moving = false;
-    c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.1 * dt);
+    if (game.time - (c.lastHurtAt || -99) > 3) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.1 * dt);
   }
 }
 
@@ -176,6 +177,14 @@ export function useSkill(game, c, rider, input) {
   }
   const l = Math.hypot(ax, ay) || 1;
   ax /= l; ay /= l;
+  // riders: aimed skills snap to the best target in the aimed direction
+  if (rider && input.tx === undefined && (skill === 'leap' || skill === 'spit')) {
+    const t = game.autoTarget(c, 125, c.team, ax, ay);
+    if (t) {
+      const dx = t.x - c.x, dy = t.y - c.y, d = Math.hypot(dx, dy) || 1;
+      if ((dx * ax + dy * ay) / d > 0.5) input = { ...input, tx: t.x, ty: t.y };
+    }
+  }
   const team = c.team;
   const owner = rider ? rider.id : c.id;
   c.skillDir = { x: ax, y: ay };
@@ -192,7 +201,7 @@ export function useSkill(game, c, rider, input) {
       const tx = input.tx !== undefined ? input.tx : c.x + ax * dist;
       const ty = input.ty !== undefined ? input.ty : c.y + ay * dist;
       const el = c.element || def.element || 'poison';
-      game.spawn({ type: 'proj', kind: 'lob', team, owner, ownerUnit: c.id, x: c.x, y: c.y - 10, sx: c.x, sy: c.y - 10, tx, ty, T: 0.45, t: 0, life: 0.5, dmg: bodyDmg(game, c, rider) * 0.8, el, elChance: 1, kb: 40, aoe: 22, hit: [], strip: `forest/weapons/bullets/${{ fire: 'fire_bullets', poison: 'poison_bullets', water: 'water_bullets', frost: 'frost_bullets', electric: 'elettric_bullets' }[el]}/heavy_bullet`, spit: el });
+      game.spawn({ type: 'proj', kind: 'lob', team, owner, ownerUnit: c.id, x: c.x, y: c.y - 10, sx: c.x, sy: c.y - 10, tx, ty, T: 0.45, t: 0, life: 0.5, puddle: el, dmg: bodyDmg(game, c, rider) * 0.8, el, elChance: 1, kb: 40, aoe: 22, hit: [], strip: `forest/weapons/bullets/${{ fire: 'fire_bullets', poison: 'poison_bullets', water: 'water_bullets', frost: 'frost_bullets', electric: 'elettric_bullets' }[el]}/heavy_bullet`, spit: el });
       break;
     }
     case 'volley': {

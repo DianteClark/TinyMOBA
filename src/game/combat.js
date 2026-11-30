@@ -123,7 +123,7 @@ export function updateGuns(game, r, input, dt) {
   if (Math.abs(ax) > 0.15 && (input.fire || manual)) r.facing = ax > 0 ? 1 : -1;
 
   let wants = input.fire;
-  if (s.cls.manual && !manual) wants = false; // snipers only fire when hand-aimed
+  if (s.cls.manual && !manual) { wants = false; input = { ...input, tap: false }; } // snipers only fire when hand-aimed
   if (!wants) w.spin = Math.max(0, w.spin - dt * 2);
 
   // auto top-off
@@ -182,13 +182,13 @@ export function updateGuns(game, r, input, dt) {
   }
 
   if (w.reloading > 0) return;
+  if (s.def.trait === 'boomerang' && w.boomerangOut) return; // wait for the catch
   if (w.ammo <= 0) {
     w.dry += dt;
-    if (w.upgrades.handling === 'autoreload' || w.dry > 0.45 || w.boomerangOut === false && s.def.trait === 'boomerang') { w.dry = 0; startReload(game, r, w, s); }
+    if (w.upgrades.handling === 'autoreload' || w.dry > 0.45 || s.def.trait === 'boomerang') { w.dry = 0; startReload(game, r, w, s); }
     else if (w.dry < dt * 1.5) game.emit({ t: 'dry', id: r.id });
     return;
   }
-  if (s.def.trait === 'boomerang' && w.boomerangOut) return;
   w.dry = 0;
   w.idle = 0;
   w.spin = Math.min(1, w.spin + dt * 0.9);
@@ -233,7 +233,7 @@ function shoot(game, r, owner, w, s, ax, ay, mul = 1, full = false) {
   game.emit({ t: 'shot', id: r.id, cls: def.cls, x: owner.x, y: owner.y });
   const base = Math.atan2(ay, ax);
   if (def.trait === 'recoil') {
-    owner.kbx -= ax * 150; owner.kby -= ay * 150; owner.kbT = Math.max(owner.kbT, 0.05);
+    owner.kbx -= ax * 95; owner.kby -= ay * 95; owner.kbT = Math.max(owner.kbT, 0.05);
   }
   if (CLASSES[def.cls].rocket) { owner.kbx -= ax * 60; owner.kby -= ay * 60; }
   const pellets = def.pellets + s.extra;
@@ -422,6 +422,7 @@ function explodeProj(game, p) {
   }
   const n = p.trait === 'cluster' ? 3 : 0;
   blast(game, p.x, p.y, p.aoe || 28, p.dmg, p.team, p.owner, p.el, p.kb, p.crit);
+  if (p.puddle) game.spawn({ type: 'zone', kind: p.puddle === 'electric' ? 'water' : p.puddle, team: p.team, owner: p.owner, x: p.x, y: p.y, r: 24, life: 4, tick: 0 });
   for (let i = 0; i < n; i++) {
     const a = game.rng.next() * TAU;
     const d = 18 + game.rng.next() * 14;
@@ -558,7 +559,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.state === 'downed' || u.burrowT > 0) return 0;
     if (u.shellT > 0) amt *= 0.3;
     if (u.passive === 'tough') amt *= 0.88;
-    if (u.role === 'jungle' && !u.rider) { u.aggro = ownerId; u.calm = 0; }
+    if (u.role === 'jungle' && !u.rider) { u.aggro = ownerId; u.calm = 0; u.lastHurtAt = game.time; }
   }
   if (u.markT > 0) amt *= 1.15;
   if ((u.type === 'tower' || u.type === 'core') && game.overtime) amt *= 2;

@@ -57,7 +57,7 @@ export class BotBrain {
     this.stuck = 0;
     this.lastPos = { x: ranger.x, y: ranger.y };
     this.aimNoise = 0;
-    this.roamLane = ranger.lane;
+    this.roamLane = ranger.lane === 'jungle' ? (game.rng.next() < 0.5 ? 'top' : 'bot') : ranger.lane;
     this.rng = game.rng;
   }
 
@@ -290,17 +290,25 @@ export class BotBrain {
       this.goal = 'lane';
     }
     // lane: stand just behind our frontmost minion (or our frontmost tower)
-    const lane = r.lane === 'jungle' ? this.roamLane || 'top' : (this.pers.roam > 0.5 ? this.roamLane : r.lane);
+    if (r.lane === 'jungle' && this.rng.next() < 0.01) this.roamLane = this.roamLane === 'top' ? 'bot' : 'top';
+    let lane = r.lane === 'jungle' ? this.roamLane : (this.pers.roam > 0.5 ? this.roamLane : r.lane);
+    if (lane !== 'top' && lane !== 'bot') lane = 'top';
     const path = g.lanePaths[r.team + lane];
     if (!path) return null;
-    let front = -1;
+    let front = -1, frontUnit = null;
     for (const c of g.creatures) {
-      if (c.team !== r.team || c.role !== 'minion' || c.state === 'downed' || c.lane !== lane) continue;
-      front = Math.max(front, c.pathI || 0);
+      if (c.team !== r.team || c.role !== 'minion' || c.state === 'downed' || c.lane !== lane || c.path !== path) continue;
+      if ((c.pathI || 0) > front) { front = c.pathI || 0; frontUnit = c; }
     }
     let idx;
-    if (front >= 0) idx = Math.max(1, front - 1);
-    else {
+    if (frontUnit) {
+      // stand a little behind the front of our wave, toward home
+      const back = path[Math.max(0, front - 1)];
+      const dx = back.x - frontUnit.x, dy = back.y - frontUnit.y, d = Math.hypot(dx, dy) || 1;
+      const off = ((r.slot || 0) % 3 - 1) * 10;
+      const k = Math.min(d, 26);
+      return { x: frontUnit.x + (dx / d) * k - (dy / d) * off, y: frontUnit.y + (dy / d) * k + (dx / d) * off };
+    } else {
       // fall back to our outermost living tower in this lane
       const towers = g.units.filter((t) => t.type === 'tower' && t.team === r.team && t.lane === lane && !t.dead);
       let bi = 2, bd = Infinity;
@@ -319,7 +327,10 @@ export class BotBrain {
     const g = this.game, r = this.r;
     this.repath -= dt;
     const far = !this.pathTarget || Math.hypot(this.pathTarget.x - to.x, this.pathTarget.y - to.y) > 40;
-    if (!this.path || this.repath <= 0 || far) {
+    // spread path searches out: at most two per simulation tick across all bots
+    if ((!this.path || this.repath <= 0 || far) && (g.navTick !== g.tick || g.navCalls < 2)) {
+      if (g.navTick !== g.tick) { g.navTick = g.tick; g.navCalls = 0; }
+      g.navCalls++;
       const opts = { fly: me.fly, hover: me.passive === 'hover' };
       this.path = g.nav.find(me.x, me.y, to.x, to.y, r.team, opts);
       this.pathI = 1;

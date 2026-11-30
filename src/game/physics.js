@@ -27,7 +27,8 @@ export function collides(map, x, y, r, team, opts) {
 export function moveUnit(game, u, dx, dy) {
   const map = game.map;
   const opts = { fly: u.fly || u.leapT > 0, knock: u.kbT > 0, ghost: u.burrowT > 0 };
-  const r = u.r * 0.8;
+  // big sprites keep a modest footprint so they fit through 2-tile doors and bridges
+  const r = Math.min(u.r * 0.8, 8);
   const dist = Math.max(Math.abs(dx), Math.abs(dy));
   const steps = Math.max(1, Math.ceil(dist / 3));
   const sx = dx / steps, sy = dy / steps;
@@ -74,12 +75,12 @@ export function safeGround(map, x, y) {
 // Nudge a unit to the nearest walkable spot (used after a room reshapes).
 export function unstick(game, u) {
   const map = game.map;
-  if (!collides(map, u.x, u.y, u.r * 0.8, u.team, {}) && !onFallTile(map, u.x, u.y)) return;
+  if (!collides(map, u.x, u.y, Math.min(u.r * 0.8, 8), u.team, {}) && !onFallTile(map, u.x, u.y)) return;
   for (let rad = 8; rad < 160; rad += 6) {
     for (let a = 0; a < 16; a++) {
       const ang = (a / 16) * Math.PI * 2;
       const x = u.x + Math.cos(ang) * rad, y = u.y + Math.sin(ang) * rad;
-      if (!collides(map, x, y, u.r * 0.8, u.team, {}) && !onFallTile(map, x, y)) { u.x = x; u.y = y; return; }
+      if (!collides(map, x, y, Math.min(u.r * 0.8, 8), u.team, {}) && !onFallTile(map, x, y)) { u.x = x; u.y = y; return; }
     }
   }
 }
