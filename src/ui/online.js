@@ -4,7 +4,7 @@ import { el, sprite } from './menus.js';
 import { anim } from '../core/assets.js';
 import { sfx } from '../core/audio.js';
 import { RANGERS, RANGER_IDS, STAGES } from '../data/rangers.js';
-import { DIFFICULTY, pickBotLoadout } from '../game/bot.js';
+import { BotBrain, DIFFICULTY, pickBotLoadout } from '../game/bot.js';
 import { RNG } from '../game/rng.js';
 import { loadPeer, makeCode, NetHost, NetGuest } from '../net/net.js';
 
@@ -97,6 +97,12 @@ export class OnlineUI {
         this.slots = this.slots.filter((s) => s.peer !== c.conn.peer);
         if (!this.app.match) this.hostLobby();
         else this.app.match.hud.say(`${c.info ? c.info.name : 'A player'} left`, '#ff8a8a', 2, 'A bot took over');
+      },
+      onBotTakeover: (r) => {
+        const m = this.app.match;
+        if (!m || m.game !== this.net.game) return;
+        m.brains.push(new BotBrain(m.game, r, r.bot.difficulty, r.bot.personality));
+        m.game.addFeed(`${r.name} disconnected. A bot took over`, 'none');
       },
     });
     this.code = code;
@@ -204,16 +210,17 @@ export class OnlineUI {
 
   // ------------------------------------------------------------ guest
   async join(code) {
+    this.failed = false;
     this.status('JOINING', `Looking for ${code}…`);
     let Peer;
     try { Peer = await loadPeer(); } catch (e) { this.status('OFFLINE', e.message); return; }
     this.net = new NetGuest(Peer, code, this.myInfo(), {
-      onConnected: () => this.status('JOINED', 'Waiting for the host to start…'),
+      onConnected: () => { if (!this.failed) this.status('JOINED', 'Waiting for the host to start…'); },
       onLobby: (state) => this.guestLobby(state),
-      onError: (e) => { if (!this.app.match) this.status('NO LUCK', e.message || 'Could not connect'); },
+      onError: (e) => { if (!this.app.match) { this.failed = true; this.status('NO LUCK', e.message || 'Could not connect'); } },
       onClose: () => {
         if (this.app.match && this.app.match.cfg.net === this.net) { this.app.quitMatch(); this.menus.toast('The host left the game'); }
-        else if (!this.app.match) this.status('DISCONNECTED', 'The room closed');
+        else if (!this.app.match && !this.failed) this.status('DISCONNECTED', 'The room closed');
       },
       onStart: (cfg, meId) => {
         const match = this.app.startMatch({ ...cfg, weapons: this.app.weapons, remote: true, net: this.net, meId, online: true, noTips: true });

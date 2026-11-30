@@ -152,7 +152,12 @@ export class NetHost {
     if (this.game && c.rangerId) {
       // a bot takes over a dropped player's ranger
       const r = this.game.ents.get(c.rangerId);
-      if (r) { r.human = false; r.bot = { difficulty: 'veteran', personality: 'pusher' }; this.handlers.onBotTakeover && this.handlers.onBotTakeover(r); }
+      if (r) {
+        r.human = false; r.netPeer = null;
+        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false };
+        r.bot = { difficulty: 'veteran', personality: r.lane === 'jungle' ? 'roamer' : 'pusher' };
+        this.handlers.onBotTakeover && this.handlers.onBotTakeover(r);
+      }
     }
   }
 

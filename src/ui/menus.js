@@ -168,7 +168,7 @@ export class Menus {
     const opts = el('div', 'row');
     opts.style.marginTop = '4px';
     opts.appendChild(this.cycler('LANE', [['top', 'TOP'], ['bot', 'BOTTOM'], ['jungle', 'JUNGLE']], () => lo.lane, (v) => { lo.lane = v; this.app.save(); }));
-    opts.appendChild(this.cycler('BOTS', Object.keys(DIFFICULTY).map((k) => [k, DIFFICULTY[k].name.toUpperCase()]), () => this.p.settings.difficulty, (v) => { this.p.settings.difficulty = v; this.app.save(); }));
+    opts.appendChild(this.cycler('VS', Object.keys(DIFFICULTY).map((k) => [k, DIFFICULTY[k].name.toUpperCase()]), () => this.p.settings.difficulty, (v) => { this.p.settings.difficulty = v; this.app.save(); }));
     left.appendChild(opts);
     grid.appendChild(left);
     // right: weapons + squad + start
@@ -210,7 +210,7 @@ export class Menus {
   // A button that cycles through options: "LANE  TOP ▶"
   cycler(label, options, get, set) {
     const b = el('button', 'px-btn grow');
-    const draw = () => { const cur = options.find((o) => o[0] === get()) || options[0]; b.innerHTML = `<span class="dim">${label}</span> ${cur[1]} ▶`; };
+    const draw = () => { const cur = options.find((o) => o[0] === get()) || options[0]; b.innerHTML = `<span class="dim">${label}</span> ${cur[1]}`; };
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx('uiselect');
@@ -227,7 +227,8 @@ export class Menus {
     const box = el('div', 'wslot px-panel');
     box.appendChild(sprite(w.sprite, 2, { box: [64, 30], maxScale: 2 }));
     const t = el('div', 'col grow'); t.style.gap = '2px';
-    t.appendChild(el('div', 'wn clip', `<span class="dim">${label}</span> ${w.name}`));
+    t.appendChild(el('div', 'wl', label));
+    t.appendChild(el('div', 'wn clip', w.name));
     t.appendChild(el('div', 'wt clip', `${CLASSES[w.cls].name} · ${TRAITS[w.trait] ? TRAITS[w.trait].name : 'Special'}${w.element ? ' · ' + ELEMENT_INFO[w.element].name : ''}`));
     box.appendChild(t);
     box.addEventListener('click', () => { sfx('ui'); onClick(); });
@@ -271,12 +272,11 @@ export class Menus {
     const showDetail = (w) => {
       detail.innerHTML = '';
       const own = unlocked.has(w.id);
-      const head = el('div', 'row');
+      const head = el('div', 'col dhead');
       head.appendChild(sprite(w.sprite, 3, { box: [96, 48], maxScale: 3 }));
-      const ht = el('div', 'col grow'); ht.style.gap = '2px';
+      const ht = el('div', 'col'); ht.style.gap = '2px';
       ht.appendChild(el('div', 't16', `<span style="color:${RARITY[w.rarity].color}">${w.name}</span>`));
-      ht.appendChild(el('div', 't16 dim', `${RARITY[w.rarity].name} ${CLASSES[w.cls].name}`));
-      ht.appendChild(el('div', 't16 dim', `${(FAMILIES[w.family] || { name: '' }).name} family`));
+      ht.appendChild(el('div', 't8 dim', `${RARITY[w.rarity].name.toUpperCase()} ${CLASSES[w.cls].name.toUpperCase()} · ${((FAMILIES[w.family] || { name: '' }).name).toUpperCase()}`));
       head.appendChild(ht);
       detail.appendChild(head);
       const tr = TRAITS[w.trait];
@@ -504,9 +504,11 @@ export class Menus {
   // ------------------------------------------------------------ in-match pause
   addPause() {
     if (!this.app.match) return;
-    const b = button('II', 'pause-btn small', () => this.pause());
+    const b = button('', 'pause-btn small', () => this.pause());
+    b.innerHTML = '<i></i><i></i>';
+    b.setAttribute('aria-label', 'Pause');
     b.style.top = `calc(var(--sat) + 14px)`;
-    b.style.left = `calc(50% - 116px)`;
+    b.style.left = `calc(50% - 122px)`;
     this.root.appendChild(b);
   }
 

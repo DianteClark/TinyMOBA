@@ -48,6 +48,7 @@ export class HUD {
     const W = View.cssW, H = View.cssH, s = View.safe;
     if (!me) return;
     this.lowHp(g, game, me, W, H);
+    this.dt = dt;
     this.topBar(g, game, me, W, s);
     this.playerPanel(g, game, me, s);
     this.minimap(g, game, me, view, W, s);
@@ -55,6 +56,13 @@ export class HUD {
     this.weaponPanel(g, game, me);
     this.announcements(g, W, H, dt);
     if (me.dead) this.deathOverlay(g, me, W, H);
+    // online guest: the host stopped sending (their phone slept or the connection hiccuped)
+    const net = this.netGuest;
+    if (net && !game.over && net.lastSnapAt && performance.now() - net.lastSnapAt > 1500) {
+      g.font = '24px BoldPixels'; g.textAlign = 'center';
+      g.fillStyle = 'rgba(18,14,32,0.7)'; g.fillRect(W / 2 - 150, H * 0.3 - 20, 300, 30);
+      text(g, 'Waiting for host…', W / 2, H * 0.3, '#ffc83a');
+    }
   }
 
   lowHp(g, game, me, W, H) {
@@ -88,11 +96,14 @@ export class HUD {
     let fy = y + 82;
     g.font = '24px BoldPixels';
     for (const f of this.feed.slice(-3)) {
-      f.life -= 1 / 60;
+      f.life -= this.dt || 1 / 60;
       if (f.life <= 0) continue;
       g.globalAlpha = Math.min(1, f.life);
       const col = f.team === 'none' ? '#ffc83a' : f.team === 'blue' ? '#4fc3ff' : '#ff8a8a';
-      fitText(g, f.text, W - Math.max(s.r, 8) - 12, fy, W * 0.32, col, 'right');
+      const fx = W - Math.max(s.r, 8) - 12, fw = Math.min(g.measureText(f.text).width, W * 0.32);
+      g.fillStyle = 'rgba(18,14,32,0.55)';
+      g.fillRect(fx - fw - 4, fy - 15, fw + 8, 18);
+      fitText(g, f.text, fx, fy, W * 0.32, col, 'right');
       fy += 18;
       g.globalAlpha = 1;
     }
@@ -133,12 +144,12 @@ export class HUD {
     spr(g, 'new_tileset/hud/money_icon', bx, by + 1, 2);
     g.font = '24px BoldPixels'; g.textAlign = 'left';
     const goldStr = String(Math.floor(me.gold));
-    text(g, goldStr, bx + 20, by + 16, '#ffc83a');
+    text(g, goldStr, bx + 23, by + 16, '#ffc83a');
     const gw = g.measureText(goldStr).width;
     // stage name / body name
     g.textAlign = 'left';
     const tag = body ? CREATURES[body.kind].name : (me.stage ? STAGES[me.stage].name + ' ' : '') + me.name;
-    fitText(g, tag, bx + 32 + gw, by + 16, Math.max(40, 150 - gw), body ? '#c8d4e8' : info.color, 'left');
+    fitText(g, tag, bx + 35 + gw, by + 16, Math.max(40, Math.min(150 - gw, View.cssW / 2 - 130 - (bx + 35 + gw))), body ? '#c8d4e8' : info.color, 'left');
   }
 
   minimap(g, game, me, view, W, s) {

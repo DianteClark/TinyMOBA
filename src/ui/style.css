@@ -158,6 +158,8 @@ body.force-rotate #rotate { display: flex; }
 .dim { color: var(--dim); }
 .gold-t { color: var(--gold); }
 .t16 { font-size: 24px; line-height: 26px; }
+.t8 { font-size: 16px; line-height: 18px; letter-spacing: 1px; }
+.dhead { align-items: center; text-align: center; gap: 4px; }
 .t24 { font-size: 32px; line-height: 34px; }
 .t32 { font-size: 48px; line-height: 50px; }
 .shadow { text-shadow: 2px 2px 0 #120e20; }
@@ -192,6 +194,7 @@ canvas.spr { image-rendering: pixelated; image-rendering: crisp-edges; display: 
 .seg .px-btn { flex: 1; padding: 3px 4px 5px; }
 .wslot { display: flex; gap: 8px; align-items: center; padding: 6px 8px; cursor: pointer; min-width: 0; }
 .wslot .wn { font-size: 24px; line-height: 26px; }
+.wslot .wl { font-size: 16px; line-height: 16px; color: var(--dim); letter-spacing: 1px; }
 .wslot .wt { font-size: 24px; line-height: 26px; color: var(--dim); }
 .desc-box { padding: 2px 6px; font-size: 24px; line-height: 28px; }
 
@@ -207,7 +210,8 @@ canvas.spr { image-rendering: pixelated; image-rendering: crisp-edges; display: 
 .tabs { display: flex; gap: 6px; padding-bottom: 6px; }
 .tabs .px-btn { padding: 6px 10px 8px; flex: none; }
 .detail { padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.statrow { display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 6px; font-size: 24px; }
+.statrow { display: grid; grid-template-columns: 58px 1fr 42px; align-items: center; gap: 6px; font-size: 16px; letter-spacing: 1px; }
+.statrow span:last-child { text-align: right; font-size: 24px; }
 .statbar { height: 8px; background: #1a1430; border: 2px solid #120e20; }
 .statbar i { display: block; height: 100%; background: var(--gold); }
 .trait { padding: 6px 8px; background: #1a1430; border-left: 4px solid var(--gold); font-size: 24px; line-height: 28px; }
@@ -254,7 +258,8 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 .dots i { width: 8px; height: 8px; background: #4a3d70; display: block; }
 .dots i.on { background: var(--gold); }
 
-.pause-btn { position: fixed; z-index: 10; width: 36px; height: 30px; padding: 0; font-size: 24px; }
+.pause-btn { position: fixed; z-index: 10; width: 36px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.pause-btn i { display: block; width: 4px; height: 12px; background: var(--ink); box-shadow: 1px 1px 0 #120e20; }
 .lobby-code { font-size: 64px; line-height: 66px; letter-spacing: 8px; color: var(--gold); text-align: center; text-shadow: 3px 3px 0 #120e20; -webkit-user-select: text; user-select: text; }
 
 .settings-grid { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; align-items: center; }

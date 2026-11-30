@@ -123,10 +123,10 @@ export class App {
     playMusic('music_match');
     setTimeout(() => sfx('vo', { line: 'fight' }), 600);
     this.stopBackground();
-    this.menus.hide();
     this.controls.enabled = true;
     this.controls.releaseAll();
     this.match = new Match(this, cfg);
+    this.menus.hide();
     if (!this.profile.seenTutorial && !cfg.noTips) this.menus.showTips();
     return this.match;
   }

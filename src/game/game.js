@@ -586,7 +586,7 @@ export class Game {
       this.emit({ t: 'towerdown', id: u.id, x: u.x, y: u.y, team: u.team });
       const enemy = u.team === 'blue' ? 'red' : 'blue';
       for (const r of this.rangers) if (r.team === enemy) { this.giveGold(r, 150, u); this.giveXp(r, 90); }
-      this.addFeed(`${u.team === 'blue' ? 'Blue' : 'Red'} ${u.inner ? 'inner' : 'outer'} tower destroyed`, enemy);
+      this.addFeed(`${u.team === 'blue' ? 'Blue' : 'Red'} ${u.lane === 'top' ? 'top ' : u.lane === 'bot' ? 'bottom ' : ''}${u.inner ? 'inner' : 'outer'} tower down`, enemy);
       const tx = Math.floor(u.x / T), ty = Math.floor((u.y - 8) / T);
       this.map.tiles[this.map.idx(tx, ty)] = 1;
       this.map.version++;

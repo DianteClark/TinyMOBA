@@ -17,6 +17,7 @@ export class Match {
     this.fx = new FX();
     this.world = new WorldView(this.game, this.fx);
     this.hud = new HUD(app.controls);
+    if (cfg.remote) this.hud.netGuest = cfg.net;
     this.meId = cfg.meId ?? this.game.rangers.find((r) => r.human)?.id ?? null;
     this.brains = [];
     if (!cfg.remote) {
