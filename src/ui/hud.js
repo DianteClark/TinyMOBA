@@ -350,6 +350,20 @@ export class HUD {
       const k = a.t / a.dur;
       const pop = a.t < 0.15 ? 1 + (0.15 - a.t) * 3 : 1;
       g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      // ribbon behind the text so it reads over anything in the world
+      const bw = Math.min(W * 0.8, 520), bh = a.small ? 58 : 40, open = Math.min(1, a.t / 0.12);
+      if (!this.ribbon || this.ribbon.w !== bw || this.ribbon.W !== W) {
+        const gr = g.createLinearGradient(W / 2 - bw / 2, 0, W / 2 + bw / 2, 0);
+        gr.addColorStop(0, 'rgba(18,10,34,0)'); gr.addColorStop(0.2, 'rgba(18,10,34,0.72)');
+        gr.addColorStop(0.8, 'rgba(18,10,34,0.72)'); gr.addColorStop(1, 'rgba(18,10,34,0)');
+        this.ribbon = { w: bw, W, fill: gr };
+      }
+      g.fillStyle = this.ribbon.fill;
+      g.fillRect(W / 2 - (bw / 2) * open, y - 30, bw * open, bh);
+      g.fillStyle = a.color; g.globalAlpha *= 0.6;
+      g.fillRect(W / 2 - (bw / 2.6) * open, y - 31, (bw / 1.3) * open, 1);
+      g.fillRect(W / 2 - (bw / 2.6) * open, y - 30 + bh, (bw / 1.3) * open, 1);
+      g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
       g.save();
       g.translate(W / 2, y);
       g.scale(pop, pop);

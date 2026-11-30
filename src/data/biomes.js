@@ -162,3 +162,25 @@ export const TOWER_FRAMES = {
 
 // Pixel used for the void between rooms / inside pits
 export const VOID_SAMPLE = [5 * 16 + 8, 10 * 16 + 4];
+
+// Per-biome dressing (sprites from gfx/deco.png, groups in deco_frames.js).
+//  decals : flat ground detail baked into the floor (never solid)
+//  props  : extra solid scenery mixed with the tile-sheet props
+//  light  : animated light source used for 'L' marks
+//  ambient: particle weather drawn over the room
+//  glow   : colour of that light's halo
+export const DECOR = {
+  forest: { decals: ['flower', 'flower', 'sprig', 'vine', 'pebble'], props: ['boulder', 'flowerbush_s', 'pine', 'stump'], light: 'torch_fo', glow: '255,200,110', ambient: 'firefly' },
+  autumn: { decals: ['mush', 'sprig', 'pebble', 'flower'], props: ['pine_y', 'stump', 'rock_fo', 'mush'], light: 'torch_fo', glow: '255,170,90', ambient: 'leaves' },
+  canyon: { decals: ['crack', 'tuft_rm', 'pebble_sand', 'bones', 'pebble'], props: ['rock_brown', 'rock_brown_s', 'sandstone'], light: 'brazier', glow: '255,180,100', ambient: 'dust' },
+  crystal: { decals: ['icecrack', 'crystal_s', 'shard', 'pebble_grey'], props: ['crystal', 'crystal_big', 'snowrock_cp'], light: 'brazier', glow: '170,220,255', ambient: 'sparkle' },
+  dunes: { decals: ['swirl', 'pebble_sand', 'bones', 'cactus_s', 'pebble_sand'], props: ['cactus', 'sandstone', 'rock_sand'], light: 'torch_jt', glow: '255,190,100', ambient: 'dust' },
+  volcano: { decals: ['lavacrack_s', 'ember', 'pebble_grey', 'lavacrack', 'pebble_grey'], props: ['vent', 'rock_grey'], light: 'brazier', glow: '255,120,60', ambient: 'embers' },
+  snow: { decals: ['shard', 'icecrack', 'pebble_grey', 'shard'], props: ['snowpine', 'deadtree', 'snowrock', 'stump_snow'], light: 'torch_ff', glow: '255,200,140', ambient: 'snow' },
+  gold: { decals: ['goldpile', 'pebble_sand', 'goldpile'], props: ['crystal_gold', 'gold_chest', 'sandstone'], light: 'brazier', glow: '255,210,90', ambient: 'sparkle' },
+  jungle: { decals: ['leaf', 'leaf_jt', 'flower', 'sprig', 'leaf'], props: ['palm', 'pod', 'temple_statue', 'pillar', 'pillar_broken', 'glyph', 'urn_jg'], light: 'torch_jt', glow: '255,200,110', ambient: 'firefly' },
+  reef: { decals: ['shell', 'star', 'pebble', 'shell'], props: ['bluebush', 'coral', 'anchor', 'kelp', 'bluebush_s'], light: 'brazier', glow: '150,230,255', ambient: 'bubbles' },
+};
+
+// Vines/roots/icicles that hang off a room's bottom cliff (16x32 cells, void-backed)
+export const HANG = {"forest": [[8, 1], [10, 1]], "autumn": [[23, 1], [25, 1]], "canyon": [[38, 1], [40, 1]], "crystal": [[50, 1], [52, 1]], "dunes": [[62, 1], [64, 1]], "volcano": [[81, 1], [83, 1]], "snow": [[8, 17], [10, 17]], "gold": [[23, 17], [25, 17]], "jungle": [[37, 17], [39, 17]], "reef": [[69, 17]]};

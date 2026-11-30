@@ -1,7 +1,7 @@
 // The simulation. Runs at a fixed 30 ticks/s on the host (or locally vs bots).
 // Everything in here is plain data so the host can snapshot it for guests.
 
-import { GameMap, T, RW, RH, LANE_ROOMS, GATE } from './map.js';
+import { GameMap, T, RW, RH, LANE_ROOMS, GATE, TOWER_RANGE } from './map.js';
 import { Nav } from './nav.js';
 import { RNG } from './rng.js';
 import { CREATURES, SQUADS, TIER_INFO, SKILLS } from '../data/creatures.js';
@@ -397,7 +397,7 @@ export class Game {
     const u = this.rangerUnit(r);
     let target = null;
     for (const c of this.creatures) {
-      if (c.state !== 'downed' || c.rider) continue;
+      if (c.state !== 'downed' || c.rider || c.converted) continue;
       if (Math.hypot(c.x - u.x, c.y - u.y) > c.r + u.r + 6) continue;
       const isMinion = c.role === 'minion';
       if (isMinion && c.team === r.team) continue;
@@ -420,6 +420,7 @@ export class Game {
   }
 
   convertMinion(c, r) {
+    if (c.converted || c.state === 'dead') return;
     const cap = this.creatures.filter((m) => m.converted && m.team === r.team && m.state !== 'dead').length;
     c.team = r.team;
     c.state = 'walk';
@@ -433,7 +434,7 @@ export class Game {
     this.emit({ t: 'convert', id: c.id, x: c.x, y: c.y, team: r.team, by: r.id });
     if (cap >= 6) { // cap converted minions: oldest one pops
       const old = this.creatures.find((m) => m.converted && m.team === r.team && m !== c && m.state !== 'dead');
-      if (old) { old.hp = 0; old.state = 'dead'; }
+      if (old) { old.hp = 0; old.state = 'dead'; this.emit({ t: 'pop', x: old.x, y: old.y, id: old.id }); }
     }
   }
 
@@ -575,6 +576,8 @@ export class Game {
       }
       // fall victims or bodies with no capture window just die
       if (u.fellIn) { u.state = 'dead'; return; }
+      // converted minions are spent: they never go down again, so nobody can flip them back
+      if (u.converted) { u.state = 'dead'; this.emit({ t: 'pop', x: u.x, y: u.y, id: u.id }); return; }
       u.state = 'downed';
       u.downT = u.role === 'minion' ? 2.5 : 3.5;
       u.kbx *= 0.3; u.kby *= 0.3;
@@ -603,11 +606,17 @@ export class Game {
 
   structureMul() { return this.overtime ? 2 : 1; }
 
+  // Structures must fall in order: outer tower -> inner tower (same lane) -> core.
+  // The core's shield drops once either inner tower is down.
   updateShields() {
-    for (const core of this.units) {
-      if (core.type !== 'core') continue;
-      const inner = this.units.filter((t) => t.type === 'tower' && t.team === core.team && t.inner && !t.dead);
-      core.shielded = !this.overtime && inner.length >= 2;
+    for (const s of this.units) {
+      if (s.type === 'core') {
+        const inner = this.units.filter((t) => t.type === 'tower' && t.team === s.team && t.inner && !t.dead);
+        s.shielded = !this.overtime && inner.length >= 2;
+      } else if (s.type === 'tower' && s.inner && !s.dead) {
+        const outer = this.units.find((t) => t.type === 'tower' && t.team === s.team && !t.inner && t.lane === s.lane && !t.dead);
+        s.shielded = !this.overtime && !!outer;
+      } else if (s.type === 'tower') s.shielded = false;
     }
   }
 
@@ -671,7 +680,7 @@ export class Game {
     if (t.dead) return;
     t.frame += dt * 6;
     t.cd -= dt;
-    const range = 96;
+    const range = TOWER_RANGE;
     const room = t.room;
     const inRange = (u) => u.team !== t.team && u.team !== 'neutral' && this.targetable(u)
       && this.map.roomAt(u.x, u.y)?.id === room && Math.hypot(u.x - t.x, u.y - t.y) < range + (u.r || 6);

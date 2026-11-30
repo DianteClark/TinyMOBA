@@ -4,11 +4,13 @@
 //   (0,1) BLUE base (1,1) jungle (2,1) boss     (3,1) jungle  (4,1) RED base
 //   (0,2) corner   (1,2) outer   (2,2) middle   (3,2) outer   (4,2) corner     <- bottom lane
 
-import { BIOMES, BIOME_IDS, LIQUIDS } from '../data/biomes.js';
+import { BIOMES, BIOME_IDS, LIQUIDS, DECOR } from '../data/biomes.js';
+import { DECO } from '../data/deco_frames.js';
 import { TEMPLATES, mirrorX, mirrorY } from './rooms.js';
 import { RNG } from './rng.js';
 
 export const T = 16;
+export const TOWER_RANGE = 150; // towers cover every route through their room
 export const RW = 22;
 export const RH = 14;
 export const GAP = 4;
@@ -54,6 +56,8 @@ export class GameMap {
     this.roomOf = new Int16Array(this.w * this.h).fill(-1);
     this.gateTeam = new Uint8Array(this.w * this.h); // 1 blue, 2 red
     this.trap = new Uint8Array(this.w * this.h);     // 0 none, else trap index+1
+    this.block = new Uint8Array(this.w * this.h);    // 1 tile holds a solid prop (nav avoids it)
+    this.propAt = new Map();                         // tile index -> blocking prop
     this.rooms = [];
     this.bridges = [];
     this.props = [];
@@ -140,6 +144,7 @@ export class GameMap {
     r.liquid = biome.liquid;
     r.marks = [];
     this.props = this.props.filter((p) => p.room !== r.id);
+    for (const [k, p] of this.propAt) if (p.room === r.id) this.propAt.delete(k);
     this.traps = this.traps.filter((t) => t.room !== r.id);
     const rows = this.templateFor(r);
     for (let y = 0; y < RH; y++) {
@@ -149,6 +154,7 @@ export class GameMap {
         this.roomOf[i] = r.id;
         this.gateTeam[i] = 0;
         this.trap[i] = 0;
+        this.block[i] = 0;
         this.var[i] = rng.int(256);
         const edge = x === 0 || y === 0 || x === RW - 1 || y === RH - 1;
         if (edge) {
@@ -165,7 +171,7 @@ export class GameMap {
         this.tiles[i] = t;
         const cx = tx * T + T / 2, cy = ty * T + T / 2;
         if (ch === 'T') { this.trap[i] = 1; this.traps.push({ room: r.id, x: tx, y: ty, kind: this.trapKind(r), phase: (x + y) % 3 }); }
-        if ('KXSMcB*Co'.includes(ch)) r.marks.push({ ch, x: cx, y: cy, tx, ty });
+        if ('KXSMcB*CoLF'.includes(ch)) r.marks.push({ ch, x: cx, y: cy, tx, ty });
       }
     }
     // doors: carve openings in the ring and clear a landing inside
@@ -209,14 +215,40 @@ export class GameMap {
         if (this.tiles[i] === WALL && rng.next() < 0.18) this.tiles[i] = RIM;
       }
     }
-    // props from 'o' marks
+    // props from 'o' marks: half from the tile sheet, half from the biome's deco set
+    const dec = DECOR[r.biome];
     for (const m of r.marks) {
-      if (m.ch !== 'o') continue;
-      const p = biome.props[rng.int(biome.props.length)];
-      const [, , w, h] = p.r;
-      this.props.push({ room: r.id, x: m.x, y: m.y + 6, rect: p.r, r: Math.max(5, Math.min(14, w * 0.32)), tall: h });
+      if (m.ch === 'o') {
+        const pool = dec ? dec.props.filter((g) => DECO.groups[g]) : [];
+        if (pool.length && rng.next() < 0.55) {
+          const list = DECO.groups[pool[rng.int(pool.length)]];
+          const key = list[rng.int(list.length)];
+          const [, , w, h] = DECO.frames[key];
+          this.addProp(r, { x: m.x, y: m.y + 6, deco: key, w, tall: h, r: Math.max(5, Math.min(13, w * 0.3)), flip: rng.next() < 0.5, sway: /^(palm|kelp|pine|snowpine|coral|bluebush)/.test(key) });
+        } else {
+          const p = biome.props[rng.int(biome.props.length)];
+          const [, , w, h] = p.r;
+          this.addProp(r, { x: m.x, y: m.y + 6, rect: p.r, w, tall: h, r: Math.max(5, Math.min(14, w * 0.32)) });
+        }
+      } else if (m.ch === 'L' && dec) {
+        const fr = DECO.anims[dec.light];
+        const [, , w, h] = DECO.frames[fr[0]];
+        this.addProp(r, { x: m.x, y: m.y + 6, anim: dec.light, w, tall: h, r: 5, glow: dec.glow, phase: rng.next() * 3 });
+      } else if (m.ch === 'F') {
+        const fr = DECO.anims.campfire;
+        const [, , w, h] = DECO.frames[fr[0]];
+        this.addProp(r, { x: m.x, y: m.y + 4, anim: 'campfire', w, tall: h, r: 8, glow: '255,170,80', phase: rng.next() * 3, big: true });
+      }
     }
-    r.marks = r.marks.filter((m) => m.ch !== 'o');
+    // team banners flank the core plaza
+    if (r.role === 'base') {
+      const g = DECO.groups[r.team === 'blue' ? 'banner_blue' : 'banner_red'];
+      if (g) for (const bx of [3, 10]) {
+        const [, , w, h] = DECO.frames[g[0]];
+        this.addProp(r, { x: (r.x0 + bx) * T + T / 2, y: (r.y0 + 9) * T + 12, deco: g[0], w, tall: h, r: 4, flip: r.gx > 2 });
+      }
+    }
+    r.marks = r.marks.filter((m) => m.ch !== 'o' && m.ch !== 'L' && m.ch !== 'F');
     // remember the room-local anchors the sim needs
     r.tower = r.marks.find((m) => m.ch === 'K') || null;
     const xs = r.marks.filter((m) => m.ch === 'X');
@@ -224,6 +256,7 @@ export class GameMap {
     const ss = r.marks.filter((m) => m.ch === 'S');
     r.spawn = ss.length ? { x: ss.reduce((s, m) => s + m.x, 0) / ss.length, y: ss.reduce((s, m) => s + m.y, 0) / ss.length, r: 22 } : null;
     r.machine = r.marks.find((m) => m.ch === 'M') || null;
+    if (r.machine) this.addProp(r, { x: r.machine.x, y: r.machine.y + 4, hidden: true, w: 40, tall: 30, r: 11 });
     r.camps = r.marks.filter((m) => m.ch === 'c');
     const bs = r.marks.filter((m) => m.ch === 'B');
     r.bossSpawn = bs.length ? { x: bs.reduce((s, m) => s + m.x, 0) / bs.length, y: bs.reduce((s, m) => s + m.y, 0) / bs.length } : null;
@@ -233,6 +266,16 @@ export class GameMap {
       for (const m of xs) this.tiles[this.idx(m.tx, m.ty)] = WALL;
     }
     this.version++;
+  }
+
+  addProp(r, p) {
+    p.room = r.id;
+    p.solid = p.solid !== false;
+    this.props.push(p);
+    if (p.solid && p.r >= 5) {
+      const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 2) / T);
+      if (this.get(tx, ty) === FLOOR) { this.block[this.idx(tx, ty)] = 1; this.propAt.set(this.idx(tx, ty), p); }
+    }
   }
 
   trapKind(r) {

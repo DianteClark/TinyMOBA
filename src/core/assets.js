@@ -22,7 +22,7 @@ function loadImage(src) {
 export async function loadAssets(onProgress = () => {}) {
   const v = window.TM_VERSION || '';
   onProgress(0.05, 'Unpacking sprites');
-  const [json, atlas, tiles, house, uiSmall, uiNight, uiLarge, prompts] = await Promise.all([
+  const [json, atlas, tiles, house, uiSmall, uiNight, uiLarge, prompts, deco] = await Promise.all([
     fetch('gfx/atlas.json?' + v).then((r) => r.json()),
     loadImage('gfx/atlas.png?' + v),
     loadImage('gfx/tiles.png?' + v),
@@ -31,7 +31,9 @@ export async function loadAssets(onProgress = () => {}) {
     loadImage('gfx/ui/ui_small_night.png?' + v),
     loadImage('gfx/ui/ui_large_night.png?' + v),
     loadImage('gfx/ui/prompts.png?' + v),
+    loadImage('gfx/deco.png?' + v),
   ]);
+  Assets.deco = deco;
   Assets.ui = { small: uiSmall, night: uiNight, large: uiLarge, prompts };
   onProgress(0.7, 'Sharpening pixels');
   Assets.atlas = atlas;
@@ -140,4 +142,18 @@ export function drawTile(g, tx, ty, x, y, w = 16, h = 16) {
 
 export function drawTileRect(g, r, x, y) {
   g.drawImage(Assets.tiles, r[0], r[1], r[2], r[3], x, y, r[2], r[3]);
+}
+
+// Decoration sprites (gfx/deco.png). Feet-anchored at (x, y).
+import { DECO } from '../data/deco_frames.js';
+export function decoSize(key) { const f = DECO.frames[key]; return f ? [f[2], f[3]] : [0, 0]; }
+export function drawDeco(g, key, x, y, flip = false) {
+  const f = DECO.frames[key];
+  if (!f || !Assets.deco) return;
+  const dx = Math.round(x - f[2] / 2), dy = Math.round(y - f[3]);
+  if (flip) {
+    g.save(); g.translate(dx + f[2], dy); g.scale(-1, 1);
+    g.drawImage(Assets.deco, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+    g.restore();
+  } else g.drawImage(Assets.deco, f[0], f[1], f[2], f[3], dx, dy, f[2], f[3]);
 }

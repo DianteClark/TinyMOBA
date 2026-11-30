@@ -1,17 +1,20 @@
 // Draws the world: ground, hazards, y-sorted walls/props/units, projectiles,
 // bars and effects. All in art pixels; the camera scales to the screen.
 
-import { Assets, anim, drawFrame, drawStrip, drawRotated, frameSize } from '../core/assets.js';
+import { Assets, anim, drawFrame, drawStrip, drawRotated, frameSize, drawDeco } from '../core/assets.js';
+import { DECO } from '../data/deco_frames.js';
+import { DECOR } from '../data/biomes.js';
 import { View, viewArt } from '../core/view.js';
 import { MapRenderer } from '../game/maprender.js';
 import { TOWER_FRAMES, LIQUIDS } from '../data/biomes.js';
 import { CREATURES, TIER_INFO } from '../data/creatures.js';
 import { STAGES, RANGERS } from '../data/rangers.js';
 import { ELEMENT_INFO, CLASSES } from '../data/weapons.js';
-import { T, LIQUID, GATE } from '../game/map.js';
+import { T, LIQUID, GATE, TOWER_RANGE } from '../game/map.js';
 import { wstats } from '../game/combat.js';
 
 const TEAM_C = { blue: '#4fc3ff', red: '#ff5a6e', neutral: '#d8d0ff' };
+const DUST = { forest: '#a8d080', autumn: '#d8a070', canyon: '#e0c098', crystal: '#d8e4f0', dunes: '#f8e0a0', volcano: '#c89088', snow: '#ffffff', gold: '#ffe8a0', jungle: '#b0c890', reef: '#d0f0ec' };
 const whiteCache = new Map();
 
 function whiteFrame(key) {
@@ -71,6 +74,7 @@ export class WorldView {
     const g = View.g;
     const game = this.game;
     this.time += dt;
+    this.lastDt = dt;
     this.mr.ensure();
     const v = viewArt();
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -78,7 +82,8 @@ export class WorldView {
     g.fillRect(0, 0, View.canvas.width, View.canvas.height);
     const shake = this.fx.shake;
     const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
-    const left = this.cam.x - v.w / 2 + sx, top = this.cam.y - v.h / 2 + sy;
+    const kick = this.fx.kick || { x: 0, y: 0 };
+    const left = this.cam.x - v.w / 2 + sx + kick.x, top = this.cam.y - v.h / 2 + sy + kick.y;
     // snap camera to device pixels to keep pixel art crisp
     const px = View.px;
     const ox = Math.round(-left * px) / px, oy = Math.round(-top * px) / px;
@@ -98,11 +103,35 @@ export class WorldView {
     this.drawTraps(g);
     this.drawSorted(g);
     this.drawGhost(g);
+    this.drawAmbient(g);
+    this.drawGlow(g);
     this.drawProjectiles(g);
     this.fx.draw(g, this.time);
     this.drawOverlays(g);
     this.fx.drawTexts(g);
     this.drawShiftWarning(g);
+    this.drawVignette(g);
+  }
+
+  // Screen-space vignette; flashes red when you take a hit.
+  drawVignette(g) {
+    const W = View.canvas.width, H = View.canvas.height;
+    if (!this.vig || this.vig.width !== W || this.vig.height !== H) {
+      this.vig = document.createElement('canvas');
+      this.vig.width = W; this.vig.height = H;
+      const vg = this.vig.getContext('2d');
+      const gr = vg.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, 'rgba(255,255,255,1)');
+      vg.fillStyle = gr; vg.fillRect(0, 0, W, H);
+    }
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // the cached mask is white; tint it with a composite on a scratch pass
+    g.globalAlpha = 0.22;
+    g.drawImage(tintVig(this.vig, '#14082a'), 0, 0);
+    if (this.fx.hurtFlash > 0) { g.globalAlpha = Math.min(0.55, this.fx.hurtFlash * 3); g.drawImage(tintVig(this.vig, '#ff2030'), 0, 0); }
+    g.restore();
   }
 
   // Faint silhouette of the local player drawn over walls/props so you never lose yourself.
@@ -132,7 +161,7 @@ export class WorldView {
     const m = this.game.map;
     const tx = Math.floor(x / T), ty = Math.floor(y / T);
     for (const dx of [-1, 0, 1]) if (m.get(tx + dx, ty + 1) === 2 && Math.abs((tx + dx) * T + 8 - x) < 8 + r) return true;
-    for (const p of m.props) if (p.y > y && p.y - p.tall < y - 4 && Math.abs(p.x - x) < p.rect[2] / 2) return true;
+    for (const p of m.props) if (p.y > y && p.y - p.tall < y - 4 && Math.abs(p.x - x) < p.w / 2 && p.tall > 20) return true;
     for (const c of this.game.units) if (c.type === 'core' && y < c.y && y > c.y - 56 && Math.abs(c.x - x) < 34) return true;
     return false;
   }
@@ -143,13 +172,114 @@ export class WorldView {
   }
 
   drawVoid(g, left, top, v) {
-    // drifting specks in the void for depth
-    g.fillStyle = 'rgba(255,255,255,0.08)';
+    // deep layer: stars and nebula on a repeating tile, scrolled at half speed
+    if (!this.voidLayers) this.voidLayers = buildVoidLayers();
+    const L = this.voidLayers;
+    for (const [cv, par, drift] of [[L.far, 0.35, 3], [L.near, 0.65, 7]]) {
+      const S = cv.width;
+      const ox = left * (1 - par) + this.time * drift;
+      const oy = top * (1 - par);
+      const sx = ((left - ox) % S + S) % S, sy = ((top - oy) % S + S) % S;
+      for (let y = top - sy; y < top + v.h; y += S) {
+        for (let x = left - sx; x < left + v.w; x += S) g.drawImage(cv, Math.round(x), Math.round(y));
+      }
+    }
+    // twinkling motes
     const t = this.time;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 40; i++) {
       const x = ((i * 97.3 + t * (4 + (i % 5))) % (v.w + 40)) + left - 20;
       const y = ((i * 53.7 + (i % 7) * 13) % (v.h + 40)) + top - 20;
+      g.fillStyle = `rgba(255,240,255,${0.08 + 0.12 * (0.5 + 0.5 * Math.sin(t * 2 + i))})`;
       g.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+  }
+
+  // Additive halos for torches, campfires and lava so rooms feel lit.
+  drawGlow(g) {
+    const m = this.game.map;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const p of m.props) {
+      if (!p.glow || !this.inView(p.x, p.y, 60)) continue;
+      const fl = 0.85 + 0.15 * Math.sin(this.time * 9 + p.phase * 7) + 0.05 * Math.sin(this.time * 23 + p.phase);
+      const rad = (p.big ? 46 : 34) * fl;
+      g.globalAlpha = p.big ? 0.55 : 0.45;
+      g.drawImage(glowSprite(p.glow), p.x - rad, p.y - p.tall * 0.7 - rad, rad * 2, rad * 2);
+    }
+    // lava pools breathe light
+    const vw = this.view;
+    const x0 = Math.max(0, Math.floor(vw.x0 / T)), x1 = Math.min(m.w - 1, Math.ceil(vw.x1 / T));
+    const y0 = Math.max(0, Math.floor(vw.y0 / T)), y1 = Math.min(m.h - 1, Math.ceil(vw.y1 / T));
+    const lava = glowSprite('255,110,30');
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (m.tiles[y * m.w + x] !== LIQUID || ((x + y) & 1)) continue;
+        const r = m.roomAtTile(x, y);
+        if (!r || r.liquid !== 'lava') continue;
+        g.globalAlpha = 0.22 + 0.08 * Math.sin(this.time * 2 + x * 0.9 + y);
+        g.drawImage(lava, x * T - 16, y * T - 16, 48, 48);
+      }
+    }
+    g.restore();
+  }
+
+  // Weather and life: fireflies, falling leaves, snow, embers, dust, sparkles, bubbles.
+  drawAmbient(g) {
+    const t = this.time;
+    for (const room of this.game.map.rooms) {
+      const rx = room.x0 * T, ry = room.y0 * T, rw = room.w * T, rh = room.h * T;
+      if (rx > this.view.x1 || rx + rw < this.view.x0 || ry > this.view.y1 || ry + rh < this.view.y0) continue;
+      const kind = DECOR[room.biome]?.ambient;
+      if (!kind) continue;
+      const n = kind === 'snow' ? 40 : kind === 'dust' ? 18 : 22;
+      for (let i = 0; i < n; i++) {
+        const s1 = hash(room.id * 131 + i), s2 = hash(room.id * 71 + i * 3 + 1), s3 = hash(i * 17 + room.id);
+        let x, y, a, c, w = 1, h = 1;
+        if (kind === 'firefly') {
+          x = rx + 16 + s1 * (rw - 32) + Math.sin(t * 0.6 + i) * 14;
+          y = ry + 24 + s2 * (rh - 40) + Math.cos(t * 0.5 + i * 2) * 10;
+          a = Math.max(0, Math.sin(t * 1.7 + i * 2.3)) * 0.9;
+          c = '230,255,140';
+          g.fillStyle = `rgba(${c},${a * 0.3})`; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+        } else if (kind === 'leaves') {
+          const life = (t * 0.12 + s3) % 1;
+          x = rx + s1 * rw + Math.sin(t * 2 + i) * 6 + life * 30;
+          y = ry + life * rh;
+          a = Math.min(1, (1 - life) * 3, life * 6) * 0.9;
+          c = s2 < 0.5 ? '230,120,50' : '240,180,60'; w = 2;
+        } else if (kind === 'snow') {
+          const life = (t * 0.09 * (0.7 + s2 * 0.6) + s3) % 1;
+          x = rx + s1 * rw + Math.sin(t * 1.3 + i) * 5;
+          y = ry + life * rh;
+          a = Math.min(1, (1 - life) * 4, life * 8) * 0.85;
+          c = '255,255,255'; if (s2 > 0.7) { w = 2; h = 2; }
+        } else if (kind === 'embers') {
+          const life = (t * 0.25 * (0.6 + s2) + s3) % 1;
+          x = rx + s1 * rw + Math.sin(t * 3 + i) * 4;
+          y = ry + rh - life * rh;
+          a = (1 - life) * 0.9;
+          c = s2 < 0.5 ? '255,160,60' : '255,220,120';
+        } else if (kind === 'dust') {
+          const life = (t * 0.05 * (0.6 + s2) + s3) % 1;
+          x = rx + life * rw; y = ry + 20 + s1 * (rh - 30) + Math.sin(t + i) * 4;
+          a = Math.min(1, (1 - life) * 4, life * 4) * 0.35; c = '255,240,210'; w = 2;
+        } else if (kind === 'sparkle') {
+          x = rx + 16 + s1 * (rw - 32); y = ry + 24 + s2 * (rh - 40);
+          const k = Math.max(0, Math.sin(t * 2.2 + i * 1.7));
+          a = k * k * 0.9; c = '255,255,255';
+          if (a > 0.5) { g.fillStyle = `rgba(${c},${a * 0.6})`; g.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); g.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); }
+        } else if (kind === 'bubbles') {
+          const life = (t * 0.15 * (0.6 + s2) + s3) % 1;
+          x = rx + s1 * rw + Math.sin(t * 2 + i) * 3; y = ry + rh - life * rh;
+          a = Math.min(1, (1 - life) * 3) * 0.6; c = '200,250,255';
+          g.strokeStyle = `rgba(${c},${a})`; g.lineWidth = 1;
+          g.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, 2, 2);
+          continue;
+        }
+        if (x < rx || x > rx + rw || y < ry + 8 || y > ry + rh) continue;
+        g.fillStyle = `rgba(${c},${a})`;
+        g.fillRect(Math.round(x), Math.round(y), w, h);
+      }
     }
   }
 
@@ -162,6 +292,19 @@ export class WorldView {
       for (let x = x0; x <= x1; x++) {
         if (m.tiles[y * m.w + x] !== LIQUID) continue;
         if (m.get(x, y - 1) !== LIQUID) continue;
+        // bubbling lava / acid
+        const rr = m.roomAtTile(x, y);
+        if (rr && rr.liquid !== 'water') {
+          const cyc = (this.time * 0.5 + hash(x * 7919 + y * 104729) * 4) % 4;
+          if (cyc < 1) {
+            if (rr.liquid === 'lava') drawFrame(g, `vulcano/tileset/lava_bubble/lava_bubble_${1 + Math.min(5, Math.floor(cyc * 6))}`, x * T, y * T);
+            else {
+              const k = cyc, bx = x * T + 4 + ((x * 5 + y) % 8), by = y * T + 10 - k * 6;
+              g.strokeStyle = `rgba(220,255,140,${1 - k})`; g.lineWidth = 1;
+              g.beginPath(); g.arc(bx, by, 1 + k * 2, 0, Math.PI * 2); g.stroke();
+            }
+          }
+        }
         const ph = (this.time * 1.6 + x * 0.7 + y * 1.3) % 3;
         if (ph < 1.2) {
           const r = m.roomAtTile(x, y);
@@ -247,15 +390,48 @@ export class WorldView {
       const xs = b.horiz ? [b.x0, b.x1] : [b.x, b.x + 1];
       if (b.horiz) for (const x of xs) { list.push({ s: (b.y + 2) * T, k: 5, o: { x: x * T, y: b.y * T, gate: b.gate } }); list.push({ s: (b.y + 2) * T, k: 5, o: { x: x * T, y: (b.y + 1) * T, gate: b.gate } }); }
     }
+    // footstep dust for anything walking
+    this.dustT = (this.dustT || 0) + (this.lastDt || 0);
+    if (this.dustT > 0.16) {
+      this.dustT = 0;
+      for (const it of list) {
+        if (it.k !== 2) continue;
+        const u = it.o;
+        const walking = (u.type === 'ranger' && u.moving && !u.body) || (u.type === 'creature' && u.moving && (u.rider || u.r >= 9) && !u.fly);
+        if (!walking || Math.random() < 0.35) continue;
+        const room = this.game.map.roomAt(it.x, it.y);
+        const col = room ? DUST[room.biome] || '#d8cfc0' : '#c8a878';
+        this.fx.parts.push({ x: it.x + (Math.random() - 0.5) * 6, y: it.y - 1, vx: (Math.random() - 0.5) * 12, vy: -6 - Math.random() * 6, life: 0.35, max: 0.35, color: col, size: 1 + (u.r >= 10 ? 1 : 0), drag: 3 });
+      }
+    }
     list.sort((a, b) => a.s - b.s);
     for (const it of list) {
       if (it.k === 0) { const w = it.o; g.drawImage(Assets.tiles, w.sx, w.sy, 16, 32, w.x, w.y - 16, 16, 32); }
-      else if (it.k === 1) { const p = it.o; const r = p.rect; g.drawImage(Assets.tiles, r[0], r[1], r[2], r[3], Math.round(p.x - r[2] / 2), Math.round(p.y - r[3] + 4), r[2], r[3]); }
+      else if (it.k === 1) this.drawProp(g, it.o);
       else if (it.k === 2) this.drawUnit(g, it.o, it.x, it.y);
       else if (it.k === 3) this.drawItem(g, it.o);
       else if (it.k === 4) this.drawMachine(g, it.o);
       else if (it.k === 5) this.drawGate(g, it.o);
     }
+  }
+
+  drawProp(g, p) {
+    if (p.hidden) return;
+    if (p.solid && p.r >= 5) shadow(g, p.x, p.y + 2, Math.min(18, p.w * 0.42), Math.min(5, 2 + p.w * 0.06));
+    if (p.rect) { const r = p.rect; g.drawImage(Assets.tiles, r[0], r[1], r[2], r[3], Math.round(p.x - r[2] / 2), Math.round(p.y - r[3] + 4), r[2], r[3]); return; }
+    if (p.anim) {
+      const fr = DECO.anims[p.anim];
+      const key = fr[Math.floor((this.time + p.phase) * (p.big ? 9 : 7)) % fr.length];
+      drawDeco(g, key, p.x, p.y + 4);
+      return;
+    }
+    // tall plants sway a touch in the wind
+    if (p.sway) {
+      const k = Math.sin(this.time * 1.3 + p.x * 0.05) * 0.03;
+      g.save(); g.translate(p.x, p.y + 4); g.transform(1, 0, k, 1, 0, 0); drawDeco(g, p.deco, 0, 0, p.flip); g.restore();
+      return;
+    }
+    drawDeco(g, p.deco, p.x, p.y + 4, p.flip);
   }
 
   drawGate(g, o) {
@@ -480,6 +656,16 @@ export class WorldView {
     }
     const fr = TOWER_FRAMES[t.team];
     const f = fr[Math.floor(t.frame || this.time * 6) % fr.length];
+    // stone dais with a team-coloured inlay
+    g.fillStyle = 'rgba(20,12,34,0.35)';
+    g.beginPath(); g.ellipse(x + 4, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8a8fa6';
+    g.beginPath(); g.ellipse(x + 4, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b8bccb';
+    g.beginPath(); g.ellipse(x + 4, y - 2, 15, 6.5, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = TEAM_C[t.team]; g.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 3); g.lineWidth = 1;
+    g.beginPath(); g.ellipse(x + 4, y - 2, 12, 5, 0, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 1;
     shadow(g, x, y - 1, 11, 4);
     this.ring(g, t, x, y - 1, 11);
     g.drawImage(Assets.tiles, f[0] * 16, f[1] * 16, 24, 48, Math.round(x - 8), Math.round(y - 50), 24, 48);
@@ -488,14 +674,21 @@ export class WorldView {
     const me = this.me;
     if (me && !me.dead && me.team !== t.team) {
       const d = Math.hypot(me.x - x, me.y - y);
-      if (d < 140 && this.game.map.roomAt(me.x, me.y)?.id === t.room) {
-        g.globalAlpha = Math.max(0.15, 0.6 - (d - 96) / 100);
+      if (d < TOWER_RANGE + 50 && this.game.map.roomAt(me.x, me.y)?.id === t.room) {
+        g.globalAlpha = Math.max(0.15, 0.6 - (d - TOWER_RANGE) / 100);
         g.strokeStyle = t.target === me.id || t.target === me.body ? '#ff4a4a' : '#ff9a9a';
         g.setLineDash([3, 3]);
-        g.beginPath(); g.ellipse(x, y, 96, 96 * 0.62, 0, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(x, y, TOWER_RANGE, TOWER_RANGE, 0, 0, Math.PI * 2); g.stroke();
         g.setLineDash([]);
         g.globalAlpha = 1;
       }
+    }
+    if (t.shielded) {
+      g.globalAlpha = 0.3 + 0.12 * Math.sin(this.time * 4);
+      g.strokeStyle = '#bfe9ff'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(x + 4, y - 26, 16, 30, 0, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.08; g.fillStyle = '#bfe9ff'; g.fill();
+      g.globalAlpha = 1;
     }
     this.drawBars(g, t, x, y - 56, 24);
   }
@@ -719,4 +912,69 @@ function drawStripFrame(g, key, i, x, y, fw = 16, fh = 0) {
 
 function drawTileFrame(g, cell, x, y, w, h, yoff = 0) {
   g.drawImage(Assets.tiles, cell[0] * 16, cell[1] * 16 + yoff, w, h, Math.round(x), Math.round(y), w, h);
+}
+
+// Pre-rendered void layers: soft nebula clouds and stars on seamless tiles.
+function buildVoidLayers() {
+  const mk = (S, seed, stars, clouds, cloudA) => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d');
+    let st = seed;
+    const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+    for (let i = 0; i < clouds; i++) {
+      const x = rnd() * S, y = rnd() * S, rad = 40 + rnd() * 90;
+      const hue = rnd() < 0.5 ? '120,80,200' : rnd() < 0.5 ? '70,50,150' : '160,90,190';
+      for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad);
+        gr.addColorStop(0, `rgba(${hue},${cloudA})`);
+        gr.addColorStop(1, `rgba(${hue},0)`);
+        g.fillStyle = gr;
+        g.fillRect(x + dx - rad, y + dy - rad, rad * 2, rad * 2);
+      }
+    }
+    for (let i = 0; i < stars; i++) {
+      const x = Math.floor(rnd() * S), y = Math.floor(rnd() * S);
+      const a = 0.25 + rnd() * 0.55;
+      g.fillStyle = rnd() < 0.7 ? `rgba(255,255,255,${a})` : `rgba(200,180,255,${a})`;
+      g.fillRect(x, y, 1, 1);
+      if (rnd() < 0.08) { g.globalAlpha = a * 0.5; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); g.globalAlpha = 1; }
+    }
+    return cv;
+  };
+  return { far: mk(320, 7, 70, 6, 0.16), near: mk(256, 99, 26, 3, 0.08) };
+}
+
+function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
+
+const glowCache = new Map();
+function glowSprite(rgb) {
+  let c = glowCache.get(rgb);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${rgb},0.9)`);
+  gr.addColorStop(0.35, `rgba(${rgb},0.35)`);
+  gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  glowCache.set(rgb, c);
+  return c;
+}
+
+const vigTints = new Map();
+function tintVig(mask, color) {
+  const k = color;
+  let c = vigTints.get(k);
+  if (c && c.width === mask.width && c.height === mask.height) return c;
+  c = document.createElement('canvas');
+  c.width = mask.width; c.height = mask.height;
+  const g = c.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  vigTints.set(k, c);
+  return c;
 }

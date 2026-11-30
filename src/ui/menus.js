@@ -123,7 +123,7 @@ export class Menus {
     const info = el('div', 'col grow');
     info.appendChild(el('div', 't16 clip', `<span style="color:${RANGERS[lo.ranger].color}">${RANGERS[lo.ranger].name}</span> <span class="dim">${lo.lane === 'jungle' ? 'Jungle' : lo.lane === 'top' ? 'Top' : 'Bottom'}</span>`));
     const w1 = this.app.weapons.byId[lo.primary];
-    info.appendChild(el('div', 't16 dim clip', w1 ? w1.name : ''));
+    info.appendChild(el('div', 't16 dim clip', w1 ? w1.name.split(' ').slice(-1)[0] : ''));
     info.appendChild(this.starBadge());
     top.appendChild(info);
     card.appendChild(top);
@@ -376,7 +376,7 @@ export class Menus {
       { art: anim('cave/enemies/enemy_18', 'enemy_18'), title: 'Convert minions', text: ['Knocked-out enemy minions can be converted: stand on one for a second and it joins your wave.', 'Your lane squad marches with every wave in your lane.'] },
       { art: ['new_tileset/tileset/fire_trap_1'], title: 'Hazards', text: ['Pits and the void are deadly: big knockback can shove anyone over the edge.', 'Lava burns, acid poisons, water slows and soaks. Vents and spikes cycle on a timer.', 'Every few minutes a lane shifts biome and its rooms reshape. Doors flash first.'] },
       { art: ['forest/weapons/bullets/elettric_bullets/rifle_bullet'], title: 'Elements', text: ['Water soaks → Electric chains, Frost freezes.', 'Poison + Fire explodes. Fire on frozen makes steam.', 'Fruit in the jungle heals or charges your bullets with an element for 15s.'] },
-      { art: anim('tiny_house/tiny_house', 'tiny_house'), title: 'Win', text: ['Destroy the enemy Tiny House. Its shield drops once one of their inner towers falls.', 'Towers hit minions first, but turn on anyone who attacks a ranger under them.', 'HOME (hold still 3s) takes you back to base.'] },
+      { art: anim('tiny_house/tiny_house', 'tiny_house'), title: 'Win', text: ['Destroy the enemy Tiny House. Towers fall in order: outer, then that lane\'s inner (shielded until then), then the house once an inner tower is down.', 'Every route through a tower room passes inside its range. Towers hit minions first, but turn on anyone who attacks a ranger under them.', 'HOME (hold still 3s) takes you back to base.'] },
     ];
     let i = 0;
     const wrap = el('div', 'modal-wrap');

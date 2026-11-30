@@ -230,8 +230,8 @@ function muzzle(owner) {
 
 function shoot(game, r, owner, w, s, ax, ay, mul = 1, full = false) {
   const def = s.def;
-  game.emit({ t: 'shot', id: r.id, cls: def.cls, x: owner.x, y: owner.y });
   const base = Math.atan2(ay, ax);
+  game.emit({ t: 'shot', id: r.id, cls: def.cls, x: owner.x, y: owner.y, a: Math.round(base * 100) / 100, el: s.element || null });
   if (def.trait === 'recoil') {
     owner.kbx -= ax * 95; owner.kby -= ay * 95; owner.kbT = Math.max(owner.kbT, 0.05);
   }
@@ -353,7 +353,7 @@ export function updateProjectiles(game, dt) {
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     // walls (projectile y is drawn at gun height; collide using the ground point below it)
     const gy = ny + 6;
-    if (p.trait !== 'phase' && p.kind !== 'tower' && map.get(Math.floor(nx / T), Math.floor(gy / T)) === WALL) {
+    if (p.trait !== 'phase' && p.kind !== 'tower' && (map.get(Math.floor(nx / T), Math.floor(gy / T)) === WALL || propBlocks(map, nx, gy))) {
       if (p.bounce > 0 && p.kind !== 'rocket') {
         p.bounce--;
         const hitX = map.get(Math.floor(nx / T), Math.floor((p.y + 6) / T)) === WALL;
@@ -554,7 +554,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.body) { const b = game.ents.get(u.body); if (b) return damage(game, b, amt, ownerId, team, opt); }
     if (u.dodgeT > 0) return 0;
   }
-  if (u.type === 'core' && u.shielded) { game.emit({ t: 'shielded', x: u.x, y: u.y - 20 }); return 0; }
+  if ((u.type === 'core' || u.type === 'tower') && u.shielded) { if (!game.lastShieldFx || game.time - game.lastShieldFx > 0.25) { game.lastShieldFx = game.time; game.emit({ t: 'shielded', x: u.x, y: u.y - (u.type === 'tower' ? 30 : 20) }); } return 0; }
   if (u.type === 'creature') {
     if (u.state === 'downed' || u.burrowT > 0) return 0;
     if (u.shellT > 0) amt *= 0.3;
@@ -619,3 +619,11 @@ export function updateKnock(game, u, dt) {
 }
 
 export { ELEMENT_INFO, RANGERS };
+
+// Tall solid scenery (trees, boulders, statues) stops bullets like a wall.
+function propBlocks(map, x, y) {
+  const i = map.idx(Math.floor(x / T), Math.floor(y / T));
+  if (!map.block[i]) return false;
+  const p = map.propAt.get(i);
+  return !!p && p.tall >= 18 && Math.hypot(x - p.x, y - p.y) < p.r + 2;
+}

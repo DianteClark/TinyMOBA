@@ -6,7 +6,7 @@
 import { CLASSES } from '../data/weapons.js';
 import { CREATURES, TIER_INFO } from '../data/creatures.js';
 import { wstats } from './combat.js';
-import { T } from './map.js';
+import { T, TOWER_RANGE } from './map.js';
 import { safeGround } from './physics.js';
 
 export const DIFFICULTY = {
@@ -160,8 +160,8 @@ export class BotBrain {
     if (!room) return false;
     const tower = g.units.find((u) => u.type === 'tower' && !u.dead && u.room === room.id && u.team !== this.r.team);
     if (!tower) return false;
-    if (Math.hypot(tgt.x - tower.x, tgt.y - tower.y) > 110) return false;
-    const tank = g.creatures.some((c) => c.team === this.r.team && c.state === 'walk' && Math.hypot(c.x - tower.x, c.y - tower.y) < 96);
+    if (Math.hypot(tgt.x - tower.x, tgt.y - tower.y) > TOWER_RANGE + 10) return false;
+    const tank = g.creatures.some((c) => c.team === this.r.team && c.state === 'walk' && Math.hypot(c.x - tower.x, c.y - tower.y) < TOWER_RANGE);
     return !tank;
   }
 
@@ -185,7 +185,7 @@ export class BotBrain {
       }
       if (u.type === 'tower' || u.type === 'core') {
         const tanked = g.creatures.some((c) => c.team === r.team && c.state !== 'downed' && Math.hypot(c.x - u.x, c.y - u.y) < 90);
-        if (u.type === 'core' && u.shielded) continue;
+        if (u.shielded) continue;
         sc += tanked ? 20 : 400;
         if (!tanked && this.rng.next() < this.diff.towerSense) continue;
       }
@@ -211,7 +211,7 @@ export class BotBrain {
     if (this.rng.next() > this.diff.capture) return null;
     let best = null, bd = 90;
     for (const c of g.creatures) {
-      if (c.state !== 'downed') continue;
+      if (c.state !== 'downed' || c.converted) continue;
       const d = Math.hypot(c.x - me.x, c.y - me.y);
       if (d > bd) continue;
       if (c.role === 'minion') {

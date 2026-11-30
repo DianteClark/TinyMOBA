@@ -172,7 +172,9 @@ canvas.spr { image-rendering: pixelated; image-rendering: crisp-edges; display: 
 
 /* ---------- title ---------- */
 .title { justify-content: center; background: linear-gradient(90deg, rgba(20,14,36,.92) 0%, rgba(20,14,36,.7) 45%, rgba(20,14,36,.15) 80%); }
-.logo { font-size: 64px; line-height: 64px; color: var(--gold); text-shadow: 0 4px 0 #8a4a10, 4px 8px 0 #120e20; letter-spacing: 2px; }
+.logo { font-size: 64px; line-height: 64px; color: var(--gold); text-shadow: 0 4px 0 #8a4a10, 4px 8px 0 #120e20; letter-spacing: 2px; animation: logobob 3.2s ease-in-out infinite; }
+@keyframes logobob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .logo { animation: none; } }
 .logo small { display: block; font-size: 24px; line-height: 28px; color: var(--ink); text-shadow: 2px 2px 0 #120e20; letter-spacing: 0; margin-top: 10px; }
 .title-menu { display: grid; grid-template-columns: repeat(3, minmax(120px, 150px)); gap: 10px; margin-top: 14px; }
 .title-menu .px-btn.big { grid-column: span 3; }
@@ -219,20 +221,37 @@ canvas.spr { image-rendering: pixelated; image-rendering: crisp-edges; display: 
 /* ---------- shop ---------- */
 .shop {
   position: fixed; top: calc(var(--sat) + 8px); bottom: calc(var(--sab) + 8px); left: calc(var(--sal) + 8px);
-  width: min(780px, calc(100vw - var(--sal) - var(--sar) - 16px)); display: flex; flex-direction: column; padding: 10px; gap: 8px; z-index: 20;
-  animation: popin .14s ease-out;
+  width: min(820px, calc(100vw - var(--sal) - var(--sar) - 16px)); display: flex; flex-direction: column; padding: 10px; gap: 6px; z-index: 20;
+  animation: popin .14s ease-out; touch-action: none;
 }
-.shop .cat { display: grid; grid-template-columns: 112px 1fr; gap: 6px; align-items: start; margin-bottom: 4px; }
-.shop .cat-name { font-size: 24px; line-height: 26px; color: var(--dim); padding-top: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-family: inherit; font-size: 24px; line-height: 22px; color: var(--ink); background: none; border-style: solid; border-width: 5px; border-image: url('../../gfx/ui/btn_night.png') 10 fill / 5px stretch; image-rendering: pixelated; padding: 1px 6px 3px; display: flex; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; touch-action: manipulation; cursor: pointer; }
-.chip .pr { color: var(--gold); }
+.shop-head { gap: 8px; }
+.shop-gold { font-size: 32px; line-height: 32px; color: var(--gold); text-shadow: 0 2px 0 #120e20; }
+.shop-cols { display: flex; gap: 8px; min-height: 0; flex: 1; }
+.shop-left { flex: 1.55; min-width: 0; gap: 6px; }
+.shop-tabs { gap: 6px; }
+.shop-tab { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.shop-list { touch-action: pan-y; padding-right: 2px; }
+.shop .cat { display: grid; grid-template-columns: 1fr; gap: 2px; margin-bottom: 6px; }
+.shop .cat-name { font-size: 16px; line-height: 16px; letter-spacing: 1px; color: var(--dim); }
+.shop-detail { flex: 1; min-width: 0; background: #1a1430; padding: 8px; gap: 4px; border-left: 4px solid var(--gold); }
+.shop-dt { font-size: 32px; line-height: 32px; color: var(--gold); text-shadow: 0 2px 0 #120e20; }
+.shop-dd { font-size: 24px; line-height: 26px; overflow: auto; min-height: 0; }
+.shop-ds { font-size: 16px; line-height: 18px; letter-spacing: 1px; color: var(--dim); }
+.shop-buy { width: 100%; }
+.shop-buy.poor { color: #ff8a8a; }
+.shop-buy.own { color: var(--green); }
+.shop-buy.shake { animation: shake .3s; }
+.shop-buy.pop { animation: buypop .35s ease-out; }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes buypop { 0% { transform: scale(1); } 40% { transform: scale(1.08); filter: brightness(1.5); } 100% { transform: scale(1); } }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-family: inherit; font-size: 24px; line-height: 22px; color: var(--ink); background: none; border-style: solid; border-width: 5px; border-image: url('../../gfx/ui/btn_night.png') 10 fill / 5px stretch; image-rendering: pixelated; padding: 1px 6px 3px; display: flex; flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; touch-action: manipulation; cursor: pointer; }
+.chip .pr { color: var(--gold); font-size: 16px; letter-spacing: 1px; }
 .chip.own { border-image-source: url('../../gfx/ui/btn_gold.png'); }
 .chip.own .pr { color: var(--green); }
 .chip.poor .pr { color: #ff8a8a; }
 .chip:active { transform: translateY(2px); }
 .chip.tip-on { outline: 3px solid var(--gold); outline-offset: -1px; }
-.shop-tip { min-height: 0; font-size: 24px; line-height: 28px; padding: 6px 8px; background: #1a1430; }
 
 /* ---------- results ---------- */
 .results-head { text-align: center; }

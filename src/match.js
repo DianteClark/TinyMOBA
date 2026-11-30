@@ -61,7 +61,7 @@ export class Match {
     } else this.app.controls.read();
 
     if (!this.cfg.remote && !this.paused) {
-      this.acc += Math.min(0.1, dt) * this.speed;
+      if (this.fx.hitstop > 0 && !this.cfg.net) { this.fx.hitstop -= dt; } else { this.fx.hitstop = 0; this.acc += Math.min(0.1, dt) * this.speed; }
       while (this.acc >= TICK) {
         this.acc -= TICK;
         for (const e of game.ents.values()) { e.ox = e.x; e.oy = e.y; }
@@ -154,7 +154,7 @@ export class Match {
       case 'towershot': if (near(ev.x, ev.y) > 0.3) sfx('tower'); break;
       case 'shiftwarn': case 'bossup': sfx('alarm'); break;
       case 'overtime': sfx('alarm'); sfx('vo', { line: 'sudden' }); playMusic('music_late'); break;
-      case 'bought': if (ev.id === myId) sfx('buy'); break;
+      case 'bought': if (ev.id === myId) { sfx('buy'); this.app.shop.onBought(); } break;
       case 'chest': if (ev.id === myId) sfx('coin'); break;
       default: break;
     }

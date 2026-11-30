@@ -23,6 +23,34 @@ export function collides(map, x, y, r, team, opts) {
   return false;
 }
 
+// How deep a circle sits inside solid tiles (0 = free).
+export function penetration(map, x, y, r, team, opts) {
+  const x0 = Math.floor((x - r) / T), x1 = Math.floor((x + r) / T);
+  const y0 = Math.floor((y - r) / T), y1 = Math.floor((y + r) / T);
+  let worst = 0;
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      if (!map.isSolidFor(tx, ty, team, opts)) continue;
+      const cx = Math.max(tx * T, Math.min(x, tx * T + T));
+      const cy = Math.max(ty * T, Math.min(y, ty * T + T));
+      const t = map.get(tx, ty);
+      const rr = (t === VOID || t === PIT) ? r * 0.35 : r;
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < rr) worst = Math.max(worst, rr - d);
+    }
+  }
+  return worst;
+}
+
+// Can a unit step from (x0,y0) to (x1,y1)? Free space is fine; if it's already
+// wedged into a wall, any step that reduces the overlap is allowed so it can
+// always work itself loose.
+function canStep(map, x0, y0, x1, y1, r, team, opts) {
+  if (!collides(map, x1, y1, r, team, opts)) return true;
+  const before = penetration(map, x0, y0, r, team, opts);
+  return before > 0 && penetration(map, x1, y1, r, team, opts) < before - 0.001;
+}
+
 // Move a unit by (dx, dy) with wall sliding. Returns true if blocked.
 export function moveUnit(game, u, dx, dy) {
   const map = game.map;
@@ -35,17 +63,18 @@ export function moveUnit(game, u, dx, dy) {
   let blocked = false;
   for (let i = 0; i < steps; i++) {
     if (sx) {
-      if (!collides(map, u.x + sx, u.y, r, u.team, opts)) u.x += sx;
+      if (canStep(map, u.x, u.y, u.x + sx, u.y, r, u.team, opts)) u.x += sx;
       else blocked = true;
     }
     if (sy) {
-      if (!collides(map, u.x, u.y + sy, r, u.team, opts)) u.y += sy;
+      if (canStep(map, u.x, u.y, u.x, u.y + sy, r, u.team, opts)) u.y += sy;
       else blocked = true;
     }
   }
   // props are round obstacles
   if (!opts.fly) {
     for (const p of map.props) {
+      if (!p.solid) continue;
       const ddx = u.x - p.x, ddy = u.y - p.y;
       const min = p.r + r;
       const d2 = ddx * ddx + ddy * ddy;

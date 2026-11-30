@@ -31,7 +31,7 @@ export class Nav {
   cost(i, team, opts) {
     const m = this.map;
     const t = m.tiles[i];
-    if (t === WALL) return -1;
+    if (t === WALL || m.block[i]) return -1;
     if (t === VOID || t === PIT) return opts.fly ? 1.2 : -1;
     if (t === GATE) { const gt = m.gateTeam[i]; if (gt !== (team === 'blue' ? 1 : team === 'red' ? 2 : 0)) return -1; return 1; }
     let c = 1;
