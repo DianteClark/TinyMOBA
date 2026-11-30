@@ -45,7 +45,7 @@ export class Nav {
     if (!opts.fly) {
       const e = m.get(x + 1, y), w = m.get(x - 1, y), s = m.get(x, y + 1), nn = m.get(x, y - 1);
       if (e === VOID || e === PIT || w === VOID || w === PIT || s === VOID || s === PIT || nn === VOID || nn === PIT) c += t === BRIDGE ? 0 : 1.5;
-      if (e === WALL || w === WALL || s === WALL || nn === WALL) c += 0.4;
+      if (e === WALL || w === WALL || s === WALL || nn === WALL || m.block[i + 1] || m.block[i - 1] || m.block[i + m.w] || m.block[i - m.w]) c += 0.9;
     }
     return c;
   }
@@ -147,10 +147,10 @@ export class Nav {
     for (let i = 1; i < steps; i++) {
       const x = ax + ((bx - ax) * i) / steps, y = ay + ((by - ay) * i) / steps;
       // check a small box around the line so wide units fit
-      for (const [ox, oy] of [[0, 0], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3]]) {
+      for (const [ox, oy] of [[0, 0], [0.45, 0.45], [-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
         const ci = Math.floor(y + oy) * W + Math.floor(x + ox);
         const c = this.cost(ci, team, opts);
-        if (c < 0 || c > 2.6) return false;
+        if (c < 0 || c > 3.2) return false;
       }
     }
     return true;

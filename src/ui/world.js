@@ -670,9 +670,9 @@ export class WorldView {
     if (t.dead) {
       // broken dais and stump
       g.fillStyle = 'rgba(20,12,34,0.35)';
-      g.beginPath(); g.ellipse(x + 4, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(x, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#6e7286';
-      g.beginPath(); g.ellipse(x + 4, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(x, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#3a3448';
       g.fillRect(x - 4, y - 4, 3, 1); g.fillRect(x + 8, y, 4, 1); g.fillRect(x + 2, y + 3, 2, 1);
       g.globalAlpha = 0.85;
@@ -685,13 +685,13 @@ export class WorldView {
     const f = fr[Math.floor(t.frame || this.time * 6) % fr.length];
     // stone dais with a team-coloured inlay
     g.fillStyle = 'rgba(20,12,34,0.35)';
-    g.beginPath(); g.ellipse(x + 4, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, y + 1, 19, 9, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#8a8fa6';
-    g.beginPath(); g.ellipse(x + 4, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, y - 1, 17, 8, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#b8bccb';
-    g.beginPath(); g.ellipse(x + 4, y - 2, 15, 6.5, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, y - 2, 15, 6.5, 0, 0, Math.PI * 2); g.fill();
     g.strokeStyle = TEAM_C[t.team]; g.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 3); g.lineWidth = 1;
-    g.beginPath(); g.ellipse(x + 4, y - 2, 12, 5, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.ellipse(x, y - 2, 12, 5, 0, 0, Math.PI * 2); g.stroke();
     g.globalAlpha = 1;
     shadow(g, x, y - 1, 11, 4);
     this.ring(g, t, x, y - 1, 11);
@@ -713,7 +713,7 @@ export class WorldView {
     if (t.shielded) {
       g.globalAlpha = 0.3 + 0.12 * Math.sin(this.time * 4);
       g.strokeStyle = '#bfe9ff'; g.lineWidth = 2;
-      g.beginPath(); g.ellipse(x + 4, y - 26, 16, 30, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.ellipse(x, y - 26, 16, 30, 0, 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 0.08; g.fillStyle = '#bfe9ff'; g.fill();
       g.globalAlpha = 1;
     }

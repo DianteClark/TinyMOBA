@@ -61,6 +61,7 @@ export function moveUnit(game, u, dx, dy) {
   const steps = Math.max(1, Math.ceil(dist / 3));
   const sx = dx / steps, sy = dy / steps;
   let blocked = false;
+  u.sx0 = u.x; u.sy0 = u.y;
   for (let i = 0; i < steps; i++) {
     if (sx) {
       if (canStep(map, u.x, u.y, u.x + sx, u.y, r, u.team, opts)) u.x += sx;
@@ -69,6 +70,21 @@ export function moveUnit(game, u, dx, dy) {
     if (sy) {
       if (canStep(map, u.x, u.y, u.x, u.y + sy, r, u.team, opts)) u.y += sy;
       else blocked = true;
+    }
+  }
+  // corner slip: if the step went nowhere, try angling around the obstacle
+  // (±35°, ±70°) so units glide past corners instead of grinding on them
+  if (blocked && !u.slipLock) {
+    const moved = Math.hypot(u.x - (u.sx0 ?? u.x), u.y - (u.sy0 ?? u.y));
+    const want = Math.hypot(dx, dy);
+    if (want > 0.01 && moved < want * 0.3) {
+      const a0 = Math.atan2(dy, dx);
+      const side = u.slipSide || 1;
+      for (const da of [0.6, -0.6, 1.2, -1.2]) {
+        const a = a0 + da * side;
+        const nx = u.x + Math.cos(a) * want * 0.85, ny = u.y + Math.sin(a) * want * 0.85;
+        if (canStep(map, u.x, u.y, nx, ny, r, u.team, opts)) { u.x = nx; u.y = ny; u.slipSide = da * side > 0 ? 1 : -1; break; }
+      }
     }
   }
   // props are round obstacles
