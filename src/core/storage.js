@@ -10,7 +10,7 @@ export function defaultProfile(starters) {
     stars: 6,
     unlocked: { weapons: starters.slice(), squads: ['basic'] },
     loadout: { ranger: 'blu', primary: starters[2], sidearm: starters[0], squad: 'basic', lane: 'top' },
-    settings: { sound: true, volume: 0.6, difficulty: 'ranger', showTips: true, leftHanded: false },
+    settings: { sound: true, volume: 0.7, music: 0.45, voice: true, difficulty: 'ranger', showTips: true, leftHanded: false },
     stats: { matches: 0, wins: 0, kills: 0, bodies: 0, best: 0 },
     seenTutorial: false,
   };

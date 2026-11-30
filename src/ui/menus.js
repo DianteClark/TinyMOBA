@@ -2,7 +2,7 @@
 
 import { Assets, anim, frameSize } from '../core/assets.js';
 import { View } from '../core/view.js';
-import { sfx, setSound } from '../core/audio.js';
+import { sfx, setSound, playMusic } from '../core/audio.js';
 import { RANGERS, RANGER_IDS, STAGES } from '../data/rangers.js';
 import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons.js';
 import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
@@ -91,7 +91,7 @@ export class Menus {
 
   topbar(title, back) {
     const t = el('div', 'topbar');
-    if (back) t.appendChild(button('◀ BACK', 'small', back));
+    if (back) { const b = el('button', 'px-btn small', '◀ BACK'); b.addEventListener('click', (e) => { e.stopPropagation(); sfx('uiback'); back(); }); t.appendChild(b); }
     const h = el('h2', '', title);
     t.appendChild(h);
     t.appendChild(this.starBadge());
@@ -101,16 +101,17 @@ export class Menus {
   // ------------------------------------------------------------ title
   title() {
     this.clear();
+    playMusic('music_menu');
     this.app.startBackground();
     const s = el('div', 'screen title');
     const left = el('div', 'col');
     left.appendChild(el('div', 'logo', 'TinyMOBA<small>Ride the creatures. Keep your gun.</small>'));
     const menu = el('div', 'title-menu');
     menu.appendChild(button('PLAY VS BOTS', 'gold big', () => this.setup()));
-    menu.appendChild(button('PLAY ONLINE', '', () => this.online()));
+    menu.appendChild(button('ONLINE', '', () => this.online()));
     menu.appendChild(button('ARMORY', '', () => this.armory()));
     menu.appendChild(button('SQUADS', '', () => this.squads()));
-    menu.appendChild(button('HOW TO PLAY', '', () => this.howto()));
+    menu.appendChild(button('GUIDE', '', () => this.howto()));
     menu.appendChild(button('SETTINGS', '', () => this.settings()));
     left.appendChild(menu);
     s.appendChild(left);
@@ -150,32 +151,29 @@ export class Menus {
     const grid = el('div', 'setup grow');
     // left: rangers + lane + difficulty
     const left = el('div', 'col scroll');
-    left.appendChild(el('div', 'section-label', 'RANGER  (duplicates allowed)'));
+    left.appendChild(el('div', 'section-label', 'RANGER'));
     const rg = el('div', 'ranger-grid');
     const lo = this.p.loadout;
     const descBox = el('div', 'desc-box px-panel');
-    const showR = (id) => { descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].passive}</span> — ${RANGERS[id].desc}`; };
+    const showR = (id) => { descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].name}</span> · <span class="gold-t">${RANGERS[id].passive}</span><br>${RANGERS[id].desc}`; };
     for (const id of RANGER_IDS) {
-      const r = RANGERS[id];
       const c = el('div', 'rcard px-panel' + (lo.ranger === id ? ' sel' : ''));
       c.appendChild(sprite(rangerFrames(id), 1.5));
-      const t = el('div', 'col grow');
-      t.style.gap = '2px';
-      t.appendChild(el('div', 'nm clip', `<span style="color:${r.color}">${r.name}</span>`));
-      t.appendChild(el('div', 'ps clip', r.passive));
-      c.appendChild(t);
-      c.addEventListener('click', () => { sfx('ui'); lo.ranger = id; this.app.save(); rg.querySelectorAll('.rcard').forEach((n) => n.classList.remove('sel')); c.classList.add('sel'); showR(id); });
+      c.addEventListener('click', () => { sfx('uiselect'); lo.ranger = id; this.app.save(); rg.querySelectorAll('.rcard').forEach((n) => n.classList.remove('sel')); c.classList.add('sel'); showR(id); });
       rg.appendChild(c);
     }
     left.appendChild(rg);
     showR(lo.ranger);
     left.appendChild(descBox);
-    left.appendChild(el('div', 'section-label', 'LANE'));
-    left.appendChild(this.segmented([['top', 'TOP'], ['bot', 'BOTTOM'], ['jungle', 'JUNGLE']], lo.lane, (v) => { lo.lane = v; this.app.save(); }));
+    const opts = el('div', 'row');
+    opts.style.marginTop = '4px';
+    opts.appendChild(this.cycler('LANE', [['top', 'TOP'], ['bot', 'BOTTOM'], ['jungle', 'JUNGLE']], () => lo.lane, (v) => { lo.lane = v; this.app.save(); }));
+    opts.appendChild(this.cycler('BOTS', Object.keys(DIFFICULTY).map((k) => [k, DIFFICULTY[k].name.toUpperCase()]), () => this.p.settings.difficulty, (v) => { this.p.settings.difficulty = v; this.app.save(); }));
+    left.appendChild(opts);
     grid.appendChild(left);
     // right: weapons + squad + start
-    const right = el('div', 'col');
-    right.appendChild(el('div', 'section-label', 'GUNS  (tap to change)'));
+    const right = el('div', 'col scroll');
+    right.appendChild(el('div', 'section-label', 'GUNS'));
     right.appendChild(this.weaponSlot('PRIMARY', lo.primary, () => this.armory('primary')));
     right.appendChild(this.weaponSlot('SIDEARM', lo.sidearm, () => this.armory('sidearm')));
     right.appendChild(el('div', 'section-label', 'LANE SQUAD'));
@@ -191,8 +189,6 @@ export class Menus {
     sqBtn.appendChild(sqt);
     sqBtn.addEventListener('click', () => { sfx('ui'); this.squads(true); });
     right.appendChild(sqBtn);
-    right.appendChild(el('div', 'section-label', 'BOT DIFFICULTY'));
-    right.appendChild(this.segmented(Object.keys(DIFFICULTY).map((k) => [k, k === 'veteran' ? 'VET' : DIFFICULTY[k].name.toUpperCase()]), this.p.settings.difficulty, (v) => { this.p.settings.difficulty = v; this.app.save(); }));
     grid.appendChild(right);
     s.appendChild(grid);
     this.mount(s);
@@ -211,10 +207,25 @@ export class Menus {
     return seg;
   }
 
+  // A button that cycles through options: "LANE  TOP ▶"
+  cycler(label, options, get, set) {
+    const b = el('button', 'px-btn grow');
+    const draw = () => { const cur = options.find((o) => o[0] === get()) || options[0]; b.innerHTML = `<span class="dim">${label}</span> ${cur[1]} ▶`; };
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx('uiselect');
+      const i = options.findIndex((o) => o[0] === get());
+      set(options[(i + 1) % options.length][0]);
+      draw();
+    });
+    draw();
+    return b;
+  }
+
   weaponSlot(label, id, onClick) {
     const w = this.app.weapons.byId[id];
     const box = el('div', 'wslot px-panel');
-    box.appendChild(sprite(w.sprite, 2, { box: [76, 36], maxScale: 3 }));
+    box.appendChild(sprite(w.sprite, 2, { box: [64, 30], maxScale: 2 }));
     const t = el('div', 'col grow'); t.style.gap = '2px';
     t.appendChild(el('div', 'wn clip', `<span class="dim">${label}</span> ${w.name}`));
     t.appendChild(el('div', 'wt clip', `${CLASSES[w.cls].name} · ${TRAITS[w.trait] ? TRAITS[w.trait].name : 'Special'}${w.element ? ' · ' + ELEMENT_INFO[w.element].name : ''}`));
@@ -293,7 +304,7 @@ export class Menus {
       if (!own) {
         const cost = RARITY[w.rarity].cost;
         const b = button(`UNLOCK ★${cost}`, this.p.stars >= cost ? 'gold' : 'locked', () => {
-          if (this.p.stars < cost) { this.toast('Win matches to earn ★'); return; }
+          if (this.p.stars < cost) { sfx('error'); this.toast('Win matches to earn ★'); return; }
           this.p.stars -= cost;
           this.p.unlocked.weapons.push(w.id);
           unlocked.add(w.id);
@@ -347,7 +358,7 @@ export class Menus {
       row.appendChild(t);
       if (own) row.appendChild(button(this.p.loadout.squad === id ? 'EQUIPPED' : 'EQUIP', this.p.loadout.squad === id ? 'small sel' : 'small', () => { this.p.loadout.squad = id; this.app.save(); this.squads(fromSetup); }));
       else row.appendChild(button(`★${sq.cost}`, this.p.stars >= sq.cost ? 'small gold' : 'small locked', () => {
-        if (this.p.stars < sq.cost) { this.toast('Win matches to earn ★'); return; }
+        if (this.p.stars < sq.cost) { sfx('error'); this.toast('Win matches to earn ★'); return; }
         this.p.stars -= sq.cost; this.p.unlocked.squads.push(id); this.app.save(); sfx('buy'); this.squads(fromSetup);
       }));
       list.appendChild(row);
@@ -371,6 +382,7 @@ export class Menus {
     const wrap = el('div', 'modal-wrap');
     const m = el('div', 'modal px-panel');
     wrap.appendChild(m);
+    sfx('open');
     const draw = () => {
       m.innerHTML = '';
       const pg = pages[i];
@@ -420,10 +432,14 @@ export class Menus {
     nm.addEventListener('change', () => { this.p.name = nm.value.trim().slice(0, 12) || 'Ranger'; this.app.save(); });
     nameRow.appendChild(nm);
     col.appendChild(nameRow);
-    col.appendChild(el('div', 'section-label', 'SOUND'));
-    col.appendChild(this.segmented([[true, 'ON'], [false, 'OFF']], st.sound, (v) => { st.sound = v; setSound(v, st.volume); this.app.save(); }));
-    col.appendChild(el('div', 'section-label', 'VOLUME'));
-    col.appendChild(this.segmented([[0.3, 'LOW'], [0.6, 'MID'], [1, 'HIGH']], st.volume, (v) => { st.volume = v; setSound(st.sound, v); this.app.save(); }));
+    const apply = () => { setSound(st.sound, st.volume, st.music, st.voice); this.app.save(); };
+    const grid = el('div', 'settings-grid');
+    const row = (label, node) => { grid.appendChild(el('div', 'section-label', label)); grid.appendChild(node); };
+    row('SOUND', this.segmented([[true, 'ON'], [false, 'OFF']], st.sound, (v) => { st.sound = v; apply(); }));
+    row('EFFECTS', this.segmented([[0.35, 'LOW'], [0.7, 'MID'], [1, 'HIGH']], st.volume, (v) => { st.volume = v; apply(); sfx('ui'); }));
+    row('MUSIC', this.segmented([[0, 'OFF'], [0.25, 'LOW'], [0.45, 'MID'], [0.7, 'HIGH']], st.music, (v) => { st.music = v; apply(); }));
+    row('ANNOUNCER', this.segmented([[true, 'ON'], [false, 'OFF']], st.voice, (v) => { st.voice = v; apply(); if (v) sfx('vo', { line: 'fight' }); }));
+    col.appendChild(grid);
     col.appendChild(el('div', 'section-label', 'SAVE BACKUP (iPhone can clear web app data, so keep a copy)'));
     const r = el('div', 'row');
     r.appendChild(button('COPY BACKUP CODE', '', async () => {
@@ -432,6 +448,8 @@ export class Menus {
     }));
     r.appendChild(button('RESTORE FROM CODE', '', () => this.restore()));
     col.appendChild(r);
+    col.appendChild(el('div', 'section-label', 'CREDITS'));
+    col.appendChild(el('div', 'desc-box px-panel t16', 'Art: <span class="gold-t">Tiny Rangers</span> asset packs.<br>Sound, music, UI and icons: <span class="gold-t">Kenney</span> (kenney.nl, CC0).<br>Font: <span class="gold-t">BoldPixels by YukiPixels</span>, CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0). Unmodified.<br>Networking: PeerJS (MIT).'));
     col.appendChild(el('div', 'section-label', 'TUTORIAL'));
     col.appendChild(button('SHOW TIPS NEXT MATCH', 'small', () => { this.p.seenTutorial = false; this.app.save(); this.toast('Tips will show next match'); }));
     s.appendChild(col);

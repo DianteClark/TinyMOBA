@@ -272,7 +272,7 @@ export class WorldView {
     shadow(g, m.x, m.y + 6, 30, 5);
     drawFrame(g, key, m.x - 32, m.y - 10);
     if (this.me && !this.me.dead && Math.hypot(this.me.x - m.x, this.me.y - m.y) < 80) {
-      g.font = '8px TinyRangers'; g.textAlign = 'center';
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
       label(g, 'UPGRADES', m.x, m.y - 16, '#ffc83a');
     }
   }
@@ -458,7 +458,7 @@ export class WorldView {
     const near = Math.hypot(me.x - c.x, me.y - c.y) < 90;
     if (!near) return;
     const bob = Math.round(Math.sin(this.time * 6) * 1.5);
-    g.font = '8px TinyRangers'; g.textAlign = 'center';
+    g.font = '16px BoldPixels'; g.textAlign = 'center';
     if (!ok) { label(g, need === 2 ? 'ULTRA ONLY' : 'SUPER ONLY', c.x, topY - 4 + bob, '#ff8a8a'); return; }
     const channeling = me.capture && me.capture.id === c.id;
     if (!channeling) label(g, isMinion ? 'CONVERT' : 'RIDE', c.x, topY - 4 + bob, '#ffc83a');
@@ -557,7 +557,7 @@ export class WorldView {
 
   drawOverlays(g) {
     const game = this.game;
-    g.font = '8px TinyRangers';
+    g.font = '16px BoldPixels';
     g.textAlign = 'center';
     for (const u of game.units) {
       const [x, y] = this.pos(u);
@@ -600,7 +600,7 @@ export class WorldView {
   nameTag(g, r, x, y) {
     const lv = String(r.level);
     const c = RANGERS[r.ranger].color;
-    g.font = '8px TinyRangers';
+    g.font = '16px BoldPixels';
     g.textAlign = 'center';
     const isMe = this.me && r.id === this.me.id;
     const name = isMe ? lv : `${lv} ${r.name}`;
@@ -622,7 +622,7 @@ export class WorldView {
       g.fillStyle = '#ffffff';
       g.fillRect(Math.round(x - bw / 2), Math.round(y + 1), Math.round(bw * p), 2);
     } else if (w.overheat > 0) {
-      g.font = '8px TinyRangers'; g.textAlign = 'center';
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
       label(g, 'HOT', x, y + 8, '#ff7a2a');
     }
   }

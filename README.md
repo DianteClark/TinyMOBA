@@ -22,6 +22,13 @@ Knock out any creature, climb on, and fight with its body while your gun stays y
 - **Online play** with 5-character invite codes (WebRTC, host-authoritative), bots fill empty seats
 - **Progression**: earn stars from matches to unlock guns and squads; save backup codes in Settings
 
+## Credits
+
+- Art: **Tiny Rangers** asset packs
+- Sound effects, music, announcer, UI panels and icons: **Kenney** ([kenney.nl](https://kenney.nl), CC0)
+- Font: **BoldPixels by YukiPixels** ([yukipixels.itch.io/boldpixels](https://yukipixels.itch.io/boldpixels)), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unmodified
+- Networking: [PeerJS](https://peerjs.com) (MIT)
+
 ## Project layout
 
 | Path | What |
@@ -31,9 +38,10 @@ Knock out any creature, climb on, and fight with its body while your gun stays y
 | `src/ui/` | Rendering, HUD, menus, shop, online lobby |
 | `src/net/` | Online play |
 | `src/data/` | Biomes, weapons, creatures, rangers |
-| `gfx/` | Generated sprite atlas, tile sheets, pixel font |
+| `gfx/` | Generated sprite atlas, tile sheets, UI pieces, fonts |
+| `audio/` | Kenney sounds and music converted to MP3 (iOS can't play Ogg) |
 | `assets/` | The original Tiny Rangers packs |
-| `tools/` | `build_atlas.py`, `build_font.py`, `build_icons.py` |
+| `tools/` | `build_atlas.py`, `build_ui.py`, `build_audio.sh`, `build_icons.py` |
 | `DESIGN.md` | Design doc |
 
 ## Adding new art

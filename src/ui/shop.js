@@ -30,6 +30,7 @@ export class Shop {
     const me = match.me();
     if (!me || !match.game.canShop(me)) return;
     this.open = true;
+    sfx('open');
     this.sig = '';
     this.node = el('div', 'shop px-panel');
     document.getElementById('ui').appendChild(this.node);
@@ -63,7 +64,7 @@ export class Shop {
     head.appendChild(el('div', 't24 gold-t grow', 'UPGRADE MACHINE'));
     head.appendChild(el('div', 't24 gold-t', `${Math.floor(me.gold)}g`));
     const x = el('button', 'px-btn small', 'X');
-    x.addEventListener('click', () => { sfx('uiback'); this.close(); });
+    x.addEventListener('click', () => { sfx('close'); this.close(); });
     head.appendChild(x);
     n.appendChild(head);
     // weapon tabs
@@ -106,8 +107,8 @@ export class Shop {
         chip.appendChild(el('span', 'pr', owned ? (cat === 'stats' ? 'MAX' : 'OWNED') : `${cost}g`));
         if (cat === 'element') chip.style.borderLeft = `4px solid ${ELEMENT_INFO[o.id].color}`;
         chip.addEventListener('click', () => {
-          if (this.tip !== cat + o.id) { this.tip = cat + o.id; this.refresh(true); return; }
-          if (owned || poor) { sfx('dry'); return; }
+          if (this.tip !== cat + o.id) { sfx('uiselect'); this.tip = cat + o.id; this.refresh(true); return; }
+          if (owned || poor) { sfx('error'); return; }
           this.buy(cat, o.id);
         });
         chips.appendChild(chip);
@@ -121,8 +122,7 @@ export class Shop {
     if (this.tip) {
       for (const cat of ['element', 'behavior', 'handling', 'stats']) for (const o of UPGRADES[cat].options) if (this.tip === cat + o.id) tipText = `<span class="gold-t">${o.name}</span> — ${o.desc} <span class="dim">(tap again to buy)</span>`;
     }
-    n.appendChild(el('div', 'shop-tip', tipText));
     const statsLine = s.cls.energy ? 'Energy weapon' : s.cls.melee ? 'Melee' : `Mag ${s.mag} · Reload ${s.reload.toFixed(1)}s`;
-    n.appendChild(el('div', 't16 dim', `${CLASSES[def.cls].name} · DMG ${Math.round(s.dmg)} · ${statsLine}${s.element ? ' · ' + ELEMENT_INFO[s.element].name : ''}`));
+    n.appendChild(el('div', 'shop-tip', tipText + `<br><span class="dim">${CLASSES[def.cls].name} · DMG ${Math.round(s.dmg)} · ${statsLine}${s.element ? ' · ' + ELEMENT_INFO[s.element].name : ''}</span>`));
   }
 }

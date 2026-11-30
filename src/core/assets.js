@@ -22,12 +22,17 @@ function loadImage(src) {
 export async function loadAssets(onProgress = () => {}) {
   const v = window.TM_VERSION || '';
   onProgress(0.05, 'Unpacking sprites');
-  const [json, atlas, tiles, house] = await Promise.all([
+  const [json, atlas, tiles, house, uiSmall, uiNight, uiLarge, prompts] = await Promise.all([
     fetch('gfx/atlas.json?' + v).then((r) => r.json()),
     loadImage('gfx/atlas.png?' + v),
     loadImage('gfx/tiles.png?' + v),
     loadImage('gfx/house.png?' + v),
+    loadImage('gfx/ui/ui_small.png?' + v),
+    loadImage('gfx/ui/ui_small_night.png?' + v),
+    loadImage('gfx/ui/ui_large_night.png?' + v),
+    loadImage('gfx/ui/prompts.png?' + v),
   ]);
+  Assets.ui = { small: uiSmall, night: uiNight, large: uiLarge, prompts };
   onProgress(0.7, 'Sharpening pixels');
   Assets.atlas = atlas;
   Assets.frames = json.frames;
@@ -35,7 +40,7 @@ export async function loadAssets(onProgress = () => {}) {
   Assets.tiles = tiles;
   Assets.house = house;
   try {
-    const font = new FontFace('TinyRangers', 'url(gfx/tinyrangers.woff2)');
+    const font = new FontFace('BoldPixels', 'url(gfx/fonts/boldpixels.woff2)');
     await font.load();
     document.fonts.add(font);
   } catch (e) { /* fallback font still works */ }

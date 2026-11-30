@@ -1,9 +1,9 @@
 // Offline support. Code is network-first (so updates arrive as soon as
 // you're online), art is cache-first (it never changes between versions).
-const VERSION = 'tm-v2';
+const VERSION = 'tm-v3';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './src/ui/style.css',
-  './gfx/tinyrangers.woff2', './icons/icon-180.png', './icons/icon-192.png',
+  './gfx/fonts/boldpixels.woff2', './icons/icon-180.png', './icons/icon-192.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  const art = /\.(png|woff2)$/.test(url.pathname);
+  const art = /\.(png|woff2|mp3)$/.test(url.pathname);
   if (art) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       const copy = res.clone();

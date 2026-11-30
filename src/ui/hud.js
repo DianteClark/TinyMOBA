@@ -76,8 +76,8 @@ export class HUD {
     const remain = Math.max(0, MATCH_LEN - t);
     const mm = Math.floor(remain / 60), ss = Math.floor(remain % 60);
     const txt = game.overtime ? 'OT' : `${mm}:${String(ss).padStart(2, '0')}`;
-    panel(g, cx - 70, y, 140, 30);
-    g.font = '16px TinyRangers';
+    panel(g, cx - 80, y - 2, 160, 36);
+    g.font = '24px BoldPixels';
     g.textAlign = 'center';
     text(g, txt, cx, y + 21, game.overtime ? '#ff5a6e' : '#f4efe6');
     g.textAlign = 'right';
@@ -86,7 +86,7 @@ export class HUD {
     text(g, String(game.score.red), cx + 38, y + 21, TEAM_C.red);
     // feed: right side, under the minimap
     let fy = y + 82;
-    g.font = '16px TinyRangers';
+    g.font = '24px BoldPixels';
     for (const f of this.feed.slice(-3)) {
       f.life -= 1 / 60;
       if (f.life <= 0) continue;
@@ -113,7 +113,7 @@ export class HUD {
     spr(g, face, x + 24 - 24, y + 24 - 30, 1.5);
     g.restore();
     // level badge
-    g.font = '16px TinyRangers'; g.textAlign = 'center';
+    g.font = '24px BoldPixels'; g.textAlign = 'center';
     g.fillStyle = '#1a1020'; g.beginPath(); g.arc(x + 42, y + 42, 10, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#ffc83a'; g.lineWidth = 2;
     const xpRatio = me.level >= MAX_LEVEL ? 1 : me.xp / LEVEL_XP(me.level);
@@ -131,22 +131,21 @@ export class HUD {
     by += body ? 12 : 16;
     // gold
     spr(g, 'new_tileset/hud/money_icon', bx, by + 1, 2);
-    g.font = '16px TinyRangers'; g.textAlign = 'left';
-    text(g, String(Math.floor(me.gold)), bx + 20, by + 14, '#ffc83a');
+    g.font = '24px BoldPixels'; g.textAlign = 'left';
+    const goldStr = String(Math.floor(me.gold));
+    text(g, goldStr, bx + 20, by + 16, '#ffc83a');
+    const gw = g.measureText(goldStr).width;
     // stage name / body name
     g.textAlign = 'left';
     const tag = body ? CREATURES[body.kind].name : (me.stage ? STAGES[me.stage].name + ' ' : '') + me.name;
-    fitText(g, tag, bx + 60, by + 14, 110, body ? '#c8d4e8' : info.color, 'left');
+    fitText(g, tag, bx + 32 + gw, by + 16, Math.max(40, 150 - gw), body ? '#c8d4e8' : info.color, 'left');
   }
 
   minimap(g, game, me, view, W, s) {
     const cw = 22, ch = 14, gap = 5;
     const mw = GX * cw + (GX - 1) * gap, mh = GY * ch + (GY - 1) * gap;
     const x0 = W - Math.max(s.r, 8) - mw - 10, y0 = Math.max(s.t, 6) + 6;
-    g.fillStyle = 'rgba(18,14,32,0.75)';
-    g.fillRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
-    g.strokeStyle = '#4a3d70'; g.lineWidth = 2;
-    g.strokeRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
+    panel(g, x0 - 8, y0 - 8, mw + 16, mh + 16);
     const sc = cw / (22 * T);
     for (const r of game.map.rooms) {
       const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
@@ -224,7 +223,7 @@ export class HUD {
     c.setVisible('recall', !me.dead && !body);
     if (me.dead) {
       const b = c.buttons.find((x) => x.id === 'shop');
-      if (b) roundButton(g, View.cssW / 2, View.cssH * 0.55 + 118, b.r, '#ffc83a', 0, 'SHOP');
+      if (b) roundButton(g, View.cssW / 2, View.cssH * 0.55 + 118, b.r, '#ffc83a', 0, 'SHOP', { gold: true });
       if (b) { b.x = View.cssW / 2; b.y = View.cssH * 0.55 + 118; this.shopMoved = true; }
       return;
     }
@@ -232,15 +231,14 @@ export class HUD {
     // move stick
     const mv = c.move;
     if (mv.id !== null) {
-      ringFill(g, mv.ox, mv.oy, L.R, 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.35)');
-      ringFill(g, mv.x - (mv.x - mv.ox - mv.vx * L.R) * 0, mv.oy + mv.vy * L.R * 0.9, 1, null, null);
-      g.fillStyle = 'rgba(255,255,255,0.55)';
-      g.beginPath(); g.arc(mv.ox + mv.vx * L.R * 0.85, mv.oy + mv.vy * L.R * 0.85, L.R * 0.42, 0, Math.PI * 2); g.fill();
+      stickBase(g, mv.ox, mv.oy, L.R, true);
+      stickKnob(g, mv.ox + mv.vx * L.R * 0.8, mv.oy + mv.vy * L.R * 0.8, L.R * 0.45, true);
     } else if (!c.mouse.active) {
-      g.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 2);
-      ringFill(g, View.safe.l + 30 + L.R, View.cssH - 30 - L.R, L.R, 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.25)');
-      g.font = '16px TinyRangers'; g.textAlign = 'center';
-      text(g, 'MOVE', View.safe.l + 30 + L.R, View.cssH - 30 - L.R + 6, 'rgba(255,255,255,0.8)');
+      const hx = View.safe.l + 30 + L.R, hy = View.cssH - 30 - L.R;
+      stickBase(g, hx, hy, L.R, false);
+      g.globalAlpha = 0.6 + 0.15 * Math.sin(this.time * 2);
+      g.font = '24px BoldPixels'; g.textAlign = 'center';
+      text(g, 'MOVE', hx, hy + 8, '#f4efe6');
       g.globalAlpha = 1;
     }
     // aim stick
@@ -249,9 +247,9 @@ export class HUD {
     const wd = game.weapons.byId[w.def];
     const aimActive = c.aim.id !== null;
     const cx = aimActive ? c.aim.cx : a.x, cy = aimActive ? c.aim.cy : a.y;
-    ringFill(g, cx, cy, a.r, aimActive ? 'rgba(255,90,110,0.16)' : 'rgba(255,255,255,0.07)', aimActive ? 'rgba(255,120,140,0.7)' : 'rgba(255,255,255,0.3)');
-    g.fillStyle = aimActive ? 'rgba(255,140,150,0.85)' : 'rgba(255,255,255,0.45)';
-    g.beginPath(); g.arc(cx + c.aim.vx * a.r * 0.85, cy + c.aim.vy * a.r * 0.85, a.r * 0.4, 0, Math.PI * 2); g.fill();
+    stickBase(g, cx, cy, a.r, aimActive);
+    if (aimActive) { g.fillStyle = 'rgba(255,90,110,0.18)'; g.beginPath(); g.arc(cx, cy, a.r * 0.9, 0, Math.PI * 2); g.fill(); }
+    stickKnob(g, cx + c.aim.vx * a.r * 0.8, cy + c.aim.vy * a.r * 0.8, a.r * 0.45, aimActive);
     // weapon icon in the aim stick
     const [fw, fh] = frameSize(wd.sprite);
     const sc = Math.min(2, (a.r * 1.0) / Math.max(fw, fh));
@@ -259,7 +257,7 @@ export class HUD {
     spr(g, wd.sprite, cx - (fw * sc) / 2 + c.aim.vx * a.r * 0.85, cy - (fh * sc) / 2 + c.aim.vy * a.r * 0.85, sc);
     g.globalAlpha = 1;
     if (CLASSES[wd.cls].manual && !aimActive) {
-      g.font = '16px TinyRangers'; g.textAlign = 'center';
+      g.font = '24px BoldPixels'; g.textAlign = 'center';
       text(g, 'DRAG TO AIM', cx, cy + a.r + 18, '#ffc83a');
     }
     // buttons
@@ -284,9 +282,11 @@ export class HUD {
       if (b.id === 'recall' && me.recallT > 0) cd = 1 - me.recallT / 3;
       ready = cd <= 0;
       const pressed = c.held[b.id];
-      roundButton(g, b.x, b.y + (pressed ? 2 : 0), b.r, ready ? accent : '#7a6e99', cd, lbl);
+      const gold = (b.id === 'skill' && body) || b.id === 'shop' || b.id === 'ult';
+      const icon = b.id === 'reload' ? 'reload' : b.id === 'swap' ? 'swap' : null;
+      roundButton(g, b.x, b.y + (pressed ? 2 : 0), b.r, ready ? accent : '#9a8ec0', cd, lbl, { gold: gold && ready, icon });
       if (b.id === 'skill' && !ready) {
-        g.font = '16px TinyRangers'; g.textAlign = 'center';
+        g.font = '24px BoldPixels'; g.textAlign = 'center';
         const secs = body ? Math.max(0, body.skillCd) : me.dodgeCd;
         text(g, secs.toFixed(secs < 1 ? 1 : 0), b.x, b.y + 6, '#ffffff');
       }
@@ -308,11 +308,11 @@ export class HUD {
       const active = i === me.active;
       const sx = bx + i * 78, sy = by + (active ? 0 : 6);
       g.globalAlpha = active ? 1 : 0.6;
-      panel(g, sx, sy, 72, 38, active ? '#ffc83a' : '#4a3d70');
+      panel(g, sx, sy, 72, 42, active ? '#ffc83a' : null);
       const [fw, fh] = frameSize(def.sprite);
       const sc = Math.min(2, 40 / fw, 22 / fh);
       spr(g, def.sprite, sx + 36 - (fw * sc) / 2, sy + 14 - (fh * sc) / 2, sc);
-      g.font = '16px TinyRangers'; g.textAlign = 'center';
+      g.font = '24px BoldPixels'; g.textAlign = 'center';
       let ammo;
       if (s.cls.energy) ammo = w.overheat > 0 ? 'HOT' : `${Math.round((w.energy / s.energyMax) * 100)}%`;
       else if (s.cls.melee) ammo = '∞';
@@ -342,9 +342,9 @@ export class HUD {
       g.save();
       g.translate(W / 2, y);
       g.scale(pop, pop);
-      g.font = '24px TinyRangers'; g.textAlign = 'center';
+      g.font = '32px BoldPixels'; g.textAlign = 'center';
       fitText(g, a.text, 0, 0, W * 0.6, a.color, 'center', 3);
-      if (a.small) { g.font = '16px TinyRangers'; fitText(g, a.small, 0, 22, W * 0.6, '#f4efe6'); }
+      if (a.small) { g.font = '24px BoldPixels'; fitText(g, a.small, 0, 22, W * 0.6, '#f4efe6'); }
       g.restore();
       g.globalAlpha = 1;
       y += 56;
@@ -354,11 +354,11 @@ export class HUD {
   deathOverlay(g, me, W, H) {
     g.fillStyle = 'rgba(20,10,30,0.45)';
     g.fillRect(0, 0, W, H);
-    g.font = '32px TinyRangers'; g.textAlign = 'center';
+    g.font = '48px BoldPixels'; g.textAlign = 'center';
     text(g, 'RESPAWN IN', W / 2, H * 0.55, '#f4efe6', 3);
-    g.font = '48px TinyRangers';
+    g.font = '64px BoldPixels';
     text(g, String(Math.ceil(me.respawnT)), W / 2, H * 0.55 + 50, '#ffc83a', 3);
-    g.font = '16px TinyRangers';
+    g.font = '24px BoldPixels';
     text(g, 'Spend gold while you wait', W / 2, H * 0.55 + 80, '#a99cc8');
   }
 }
@@ -396,15 +396,31 @@ export function fitText(g, str, x, y, maxW, color, align = 'center', shadow = 2)
   } else text(g, str, x, y, color, shadow);
 }
 
-export function panel(g, x, y, w, h, border = '#4a3d70') {
-  g.fillStyle = 'rgba(18,14,32,0.82)';
-  g.fillRect(x + 2, y, w - 4, h);
-  g.fillRect(x, y + 2, w, h - 4);
-  g.fillStyle = border;
-  g.fillRect(x + 2, y, w - 4, 2);
-  g.fillRect(x + 2, y + h - 2, w - 4, 2);
-  g.fillRect(x, y + 2, 2, h - 4);
-  g.fillRect(x + w - 2, y + 2, 2, h - 4);
+// 9-slice from a Kenney UI sheet. (sx, sy, sw, sh) source rect, b = border px.
+export function nine(g, img, sx, sy, sw, sh, b, x, y, w, h, s = 1) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  const bb = b * s;
+  const cw = sw - 2 * b, ch = sh - 2 * b;
+  const iw = w - 2 * bb, ih = h - 2 * bb;
+  g.drawImage(img, sx, sy, b, b, x, y, bb, bb);
+  g.drawImage(img, sx + sw - b, sy, b, b, x + w - bb, y, bb, bb);
+  g.drawImage(img, sx, sy + sh - b, b, b, x, y + h - bb, bb, bb);
+  g.drawImage(img, sx + sw - b, sy + sh - b, b, b, x + w - bb, y + h - bb, bb, bb);
+  g.drawImage(img, sx + b, sy, cw, b, x + bb, y, iw, bb);
+  g.drawImage(img, sx + b, sy + sh - b, cw, b, x + bb, y + h - bb, iw, bb);
+  g.drawImage(img, sx, sy + b, b, ch, x, y + bb, bb, ih);
+  g.drawImage(img, sx + sw - b, sy + b, b, ch, x + w - bb, y + bb, bb, ih);
+  g.drawImage(img, sx + b, sy + b, cw, ch, x + bb, y + bb, iw, ih);
+}
+
+export function panel(g, x, y, w, h, border = null) {
+  nine(g, Assets.ui.large, 6 * 16, 0, 32, 32, 6, x, y, w, h, 1);
+  if (border) { g.strokeStyle = border; g.lineWidth = 2; g.strokeRect(Math.round(x) + 1, Math.round(y) + 1, Math.round(w) - 2, Math.round(h) - 2); }
+}
+
+// A 16px tile from a Kenney sheet drawn at any size.
+export function uiTile(g, img, col, row, x, y, size, span = 1) {
+  g.drawImage(img, col * 16, row * 16, 16 * span, 16 * span, Math.round(x), Math.round(y), Math.round(size), Math.round(size));
 }
 
 function hbar(g, x, y, w, h, ratio, color, label) {
@@ -418,26 +434,41 @@ function hbar(g, x, y, w, h, ratio, color, label) {
   g.fillStyle = 'rgba(255,255,255,0.25)';
   g.fillRect(x, y, Math.round(w * ratio), 2);
   if (label && h >= 10) {
-    g.font = '16px TinyRangers'; g.textAlign = 'right';
+    g.font = '24px BoldPixels'; g.textAlign = 'right';
     text(g, label, x + w - 3, y + h - 1, '#ffffff', 1);
   }
 }
 
-function ringFill(g, x, y, r, fill, stroke) {
-  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
-  if (fill) { g.fillStyle = fill; g.fill(); }
-  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
+// Joystick base: the kit's notched ring, plus a soft fill.
+function stickBase(g, x, y, r, active) {
+  g.globalAlpha = active ? 0.95 : 0.55;
+  g.fillStyle = 'rgba(18,14,32,0.35)';
+  g.beginPath(); g.arc(x, y, r * 0.92, 0, Math.PI * 2); g.fill();
+  uiTile(g, Assets.ui.night, 19, 5, x - r, y - r, r * 2, 2);
+  g.globalAlpha = 1;
 }
 
-function roundButton(g, x, y, r, accent, cd, label) {
-  g.fillStyle = 'rgba(18,14,32,0.78)';
-  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = accent; g.lineWidth = 3;
-  g.beginPath(); g.arc(x, y, r - 1.5, 0, Math.PI * 2); g.stroke();
+function stickKnob(g, x, y, r, active) {
+  g.globalAlpha = active ? 1 : 0.7;
+  uiTile(g, Assets.ui.small, active ? 12 : 13, 3, x - r, y - r, r * 2);
+  g.globalAlpha = 1;
+}
+
+const ICONS = { reload: [29, 19], swap: [33, 17] };
+
+function roundButton(g, x, y, r, accent, cd, label, opts = {}) {
+  const gold = opts.gold;
+  uiTile(g, gold ? Assets.ui.small : Assets.ui.night, gold ? 11 : 13, 3, x - r, y - r, r * 2);
   if (cd > 0) {
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    g.beginPath(); g.moveTo(x, y); g.arc(x, y, r - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, cd)); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(10,6,20,0.6)';
+    g.beginPath(); g.moveTo(x, y); g.arc(x, y, r * 0.78, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, cd)); g.closePath(); g.fill();
   }
-  g.font = '16px TinyRangers'; g.textAlign = 'center';
-  fitText(g, label, x, y + (cd > 0 ? -6 : 6), r * 1.8, accent);
+  const icon = opts.icon && ICONS[opts.icon];
+  if (icon && cd <= 0) {
+    const s = Math.round(r * 1.1 / 16) * 16 || 16;
+    g.drawImage(Assets.ui.prompts, icon[0] * 16, icon[1] * 16, 16, 16, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    return;
+  }
+  g.font = '24px BoldPixels'; g.textAlign = 'center';
+  fitText(g, label, x, y + (cd > 0 ? -2 : 8), r * 1.6, gold ? '#fff4d8' : accent);
 }

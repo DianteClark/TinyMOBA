@@ -7,7 +7,7 @@ import { WorldView } from './ui/world.js';
 import { FX } from './ui/fx.js';
 import { HUD } from './ui/hud.js';
 import { View, viewArt } from './core/view.js';
-import { sfx } from './core/audio.js';
+import { sfx, playMusic } from './core/audio.js';
 
 export class Match {
   constructor(app, cfg) {
@@ -75,6 +75,7 @@ export class Match {
       this.cfg.net.interpolate(this.world);
       this.drainEvents();
     }
+    if (!this.lateMusic && game.time > 600) { this.lateMusic = true; if (this.app.match === this) playMusic('music_late'); }
     this.fx.update(dt);
     this.world.me = me;
     const focus = me ? game.rangerUnit(me) : game.rangers[0];
@@ -112,6 +113,15 @@ export class Match {
       return d > 260 ? 0 : 1 - d / 300;
     };
     switch (ev.t) {
+      case 'overheat': if (ev.id === myId) sfx('overheat'); break;
+      case 'eject': if (ev.id === myId) sfx('eject'); break;
+      case 'respawn': if (ev.id === myId) sfx('respawn'); break;
+      case 'recalled': if (ev.id === myId) sfx('respawn'); break;
+      case 'towerdown': sfx('tower_down'); break;
+      case 'shift': sfx('shift'); break;
+      case 'bite': if (near(ev.x, ev.y) > 0.3) sfx('bite', { vol: near(ev.x, ev.y) }); break;
+      case 'react': if (ev.txt === 'SHATTER' || ev.txt === 'FROZEN') sfx('shatter'); else if (ev.txt === 'ZAP') sfx('zap'); else if (ev.txt === 'BOOM') sfx('boom', { vol: 0.8 }); break;
+      case 'coredown': sfx('tower_down'); break;
       case 'shot': { const v = ev.id === myId ? 1 : near(ev.x, ev.y) * 0.5; if (v > 0.05) sfx('shot', { cls: ev.cls, vol: v, mine: ev.id === myId }); break; }
       case 'dmg': if (ev.id === myId || ev.id === myBody) sfx('hurt'); else if (near(ev.x, ev.y) > 0.4) sfx('hit', { crit: ev.crit, vol: 0.6 }); break;
       case 'boom': { const v = near(ev.x, ev.y); if (v > 0.05) sfx('boom', { vol: v }); break; }
@@ -123,7 +133,15 @@ export class Match {
       case 'gold': if (ev.id === myId) sfx('coin'); break;
       case 'level': if (ev.id === myId) sfx('level'); break;
       case 'evolve': if (ev.id === myId) sfx('evolve'); break;
-      case 'death': if (ev.id === myId) sfx('death'); break;
+      case 'death':
+        if (ev.id === myId) sfx('death');
+        if (ev.by === myId) {
+          const now = this.game.time;
+          this.killTimes = (this.killTimes || []).filter((t) => now - t < 10);
+          this.killTimes.push(now);
+          if (this.killTimes.length >= 2) sfx('vo', { line: this.killTimes.length >= 3 ? 'multi' : 'combo' });
+        }
+        break;
       case 'possess': if (ev.id === myId) sfx('possess'); break;
       case 'convert': if (ev.by === myId) sfx('convert'); break;
       case 'fall': if (near(ev.x, ev.y) > 0.2) sfx('fall'); break;
@@ -133,7 +151,8 @@ export class Match {
       case 'quake': if (near(ev.x, ev.y) > 0.1) sfx('quake'); break;
       case 'zap': sfx('zap'); break;
       case 'towershot': if (near(ev.x, ev.y) > 0.3) sfx('tower'); break;
-      case 'shiftwarn': case 'overtime': case 'bossup': sfx('alarm'); break;
+      case 'shiftwarn': case 'bossup': sfx('alarm'); break;
+      case 'overtime': sfx('alarm'); sfx('vo', { line: 'sudden' }); playMusic('music_late'); break;
       case 'bought': if (ev.id === myId) sfx('buy'); break;
       case 'chest': if (ev.id === myId) sfx('coin'); break;
       default: break;

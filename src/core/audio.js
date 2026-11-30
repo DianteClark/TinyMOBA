@@ -1,13 +1,27 @@
-// Tiny synthesized sound effects (no audio files). Handles the iPhone rules:
+// Sound: Kenney sample library (MP3, since iOS Safari can't decode Ogg),
+// with separate SFX / music / announcer buses. Handles the iPhone rules:
 // audio only starts after a user gesture, and the context gets suspended
-// after calls/app switches, so we resume it whenever we can.
+// after calls or app switches, so we resume whenever we can.
+
+const SAMPLES = [
+  'pistol', 'smg', 'rifle', 'shotgun', 'sniper', 'heavy', 'bow', 'melee', 'lob', 'towershot',
+  'hit1', 'hit2', 'crit', 'hurt', 'hurt2', 'boom', 'boom2', 'zap', 'quake', 'shatter', 'bite',
+  'reload', 'reloaded', 'dry', 'swap', 'perfect', 'overheat',
+  'dodge', 'skill', 'possess', 'convert', 'eject', 'fall', 'death', 'level', 'evolve', 'coin', 'fruit', 'chest', 'respawn', 'tower_down', 'alarm', 'shift',
+  'ui_click', 'ui_select', 'ui_back', 'ui_buy', 'ui_error', 'ui_open', 'ui_close',
+  'vo_fight', 'vo_begin', 'vo_win', 'vo_lose', 'vo_sudden', 'vo_multi', 'vo_combo', 'vo_flawless',
+  'jingle_win', 'jingle_lose',
+];
+const MUSIC = ['music_menu', 'music_match', 'music_late'];
 
 let ctx = null;
-let master = null;
-let noiseBuf = null;
-let enabled = true;
-let volume = 0.6;
+let master = null, sfxBus = null, musicBus = null, voiceBus = null;
+const buffers = new Map();
+const loading = new Map();
 const last = new Map();
+let settings = { sound: true, volume: 0.7, music: 0.45, voice: true };
+let music = { name: null, src: null, gain: null };
+let wantMusic = null;
 
 export function initAudio() {
   const unlock = () => {
@@ -16,56 +30,113 @@ export function initAudio() {
       if (!AC) return;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = volume;
       master.connect(ctx.destination);
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      sfxBus = ctx.createGain(); sfxBus.connect(master);
+      musicBus = ctx.createGain(); musicBus.connect(master);
+      voiceBus = ctx.createGain(); voiceBus.connect(master);
+      applyVolumes();
+      preload();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     // a silent blip fully unlocks iOS output
     try {
-      const o = ctx.createOscillator(); const gg = ctx.createGain(); gg.gain.value = 0;
-      o.connect(gg); gg.connect(master); o.start(); o.stop(ctx.currentTime + 0.01);
+      const o = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0;
+      o.connect(g); g.connect(master); o.start(); o.stop(ctx.currentTime + 0.01);
     } catch (e) { /* ignore */ }
+    if (wantMusic && music.name !== wantMusic) playMusic(wantMusic);
   };
   for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx) ctx.resume().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else ctx.resume().catch(() => {});
+  });
   window.addEventListener('focus', () => { if (ctx) ctx.resume().catch(() => {}); });
 }
 
-export function setSound(on, vol) {
-  enabled = on;
-  if (vol !== undefined) volume = vol;
-  if (master) master.gain.value = enabled ? volume : 0;
+function applyVolumes() {
+  if (!master) return;
+  master.gain.value = settings.sound ? 1 : 0;
+  sfxBus.gain.value = settings.volume;
+  musicBus.gain.value = settings.music;
+  voiceBus.gain.value = settings.voice ? Math.min(1, settings.volume * 1.2) : 0;
 }
 
-function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, delay = 0) {
-  if (!ctx || !enabled || ctx.state !== 'running') return;
-  const t = ctx.currentTime + delay;
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(master);
-  o.start(t); o.stop(t + dur + 0.02);
+export function setSound(on, vol, musicVol, voice) {
+  settings.sound = on;
+  if (vol !== undefined) settings.volume = vol;
+  if (musicVol !== undefined) settings.music = musicVol;
+  if (voice !== undefined) settings.voice = voice;
+  applyVolumes();
 }
 
-function noise(dur, vol = 0.2, freq = 1200, q = 1, delay = 0) {
-  if (!ctx || !enabled || ctx.state !== 'running') return;
-  const t = ctx.currentTime + delay;
-  const s = ctx.createBufferSource();
-  s.buffer = noiseBuf;
-  const f = ctx.createBiquadFilter();
-  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+function load(name) {
+  if (buffers.has(name)) return Promise.resolve(buffers.get(name));
+  if (loading.has(name)) return loading.get(name);
+  const v = window.TM_VERSION || '';
+  const p = fetch(`audio/${name}.mp3?${v}`).then((r) => r.arrayBuffer()).then((ab) => new Promise((res, rej) => {
+    // callback form works on older iOS too
+    ctx.decodeAudioData(ab, res, rej);
+  })).then((buf) => { buffers.set(name, buf); return buf; }).catch(() => null);
+  loading.set(name, p);
+  return p;
+}
+
+function preload() {
+  // sounds first (small), music after
+  let i = 0;
+  const next = () => {
+    if (i >= SAMPLES.length) { for (const m of MUSIC) load(m); return; }
+    const batch = SAMPLES.slice(i, i + 6);
+    i += 6;
+    Promise.all(batch.map(load)).then(next);
+  };
+  next();
+}
+
+function play(name, { vol = 1, rate = 1, bus = 'sfx', jitter = 0 } = {}) {
+  if (!ctx || !settings.sound || ctx.state !== 'running') return;
+  const buf = buffers.get(name);
+  if (!buf) { load(name); return; }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate * (jitter ? 1 + (Math.random() - 0.5) * jitter : 1);
   const g = ctx.createGain();
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(master);
-  s.start(t); s.stop(t + dur + 0.02);
+  g.gain.value = vol;
+  src.connect(g);
+  g.connect(bus === 'voice' ? voiceBus : bus === 'music' ? musicBus : sfxBus);
+  src.start();
+}
+
+// Crossfade to a looping track (null stops music).
+export function playMusic(name) {
+  wantMusic = name;
+  if (!ctx || ctx.state !== 'running') return;
+  if (music.name === name) return;
+  const old = music;
+  if (old.src) {
+    const t = ctx.currentTime;
+    old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+    old.gain.gain.linearRampToValueAtTime(0, t + 0.8);
+    try { old.src.stop(t + 0.85); } catch (e) { /* ok */ }
+  }
+  music = { name, src: null, gain: null };
+  if (!name) return;
+  load(name).then((buf) => {
+    if (!buf || wantMusic !== name || music.name !== name) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    // trim MP3 encoder padding so the loop doesn't click
+    src.loopStart = Math.min(0.03, buf.duration * 0.01);
+    src.loopEnd = Math.max(src.loopStart + 0.5, buf.duration - 0.03);
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.linearRampToValueAtTime(1, ctx.currentTime + 1.2);
+    src.connect(g); g.connect(musicBus);
+    src.start(0, src.loopStart);
+    music.src = src; music.gain = g;
+  });
 }
 
 // rate-limit so 30 SMG bullets don't become a wall of noise
@@ -76,49 +147,58 @@ function gate(key, ms) {
   return true;
 }
 
+const SHOT = { pistol: 'pistol', smg: 'smg', rifle: 'rifle', shotgun: 'shotgun', sniper: 'sniper', heavy: 'heavy', bow: 'bow', crossbow: 'bow', melee: 'melee', throw: 'lob', launcher: 'lob', harpoon: 'bow' };
+
 export function sfx(name, opt = {}) {
-  if (!ctx || !enabled) return;
+  if (!ctx || !settings.sound) return;
   const v = opt.vol ?? 1;
   switch (name) {
     case 'shot': {
-      const cls = opt.cls;
-      if (!gate('shot' + (opt.mine ? 'm' : ''), opt.mine ? 40 : 90)) return;
-      if (cls === 'sniper') { noise(0.25, 0.35 * v, 700, 0.7); tone(180, 0.2, 'sawtooth', 0.08 * v, -120); }
-      else if (cls === 'shotgun') { noise(0.2, 0.4 * v, 500, 0.6); }
-      else if (cls === 'heavy') { noise(0.06, 0.18 * v, 900, 1); }
-      else if (cls === 'melee') { noise(0.1, 0.15 * v, 2400, 2); }
-      else if (cls === 'bow' || cls === 'crossbow') { tone(520, 0.08, 'triangle', 0.1 * v, -300); }
-      else if (cls === 'throw' || cls === 'launcher') { tone(220, 0.15, 'square', 0.08 * v, -100); noise(0.1, 0.12 * v, 600); }
-      else { noise(0.07, 0.22 * v, 1500, 1); tone(300, 0.05, 'square', 0.05 * v, -150); }
+      const s = SHOT[opt.cls] || 'pistol';
+      if (!gate('shot' + s + (opt.mine ? 'm' : ''), opt.mine ? (s === 'smg' || s === 'heavy' ? 55 : 30) : 90)) return;
+      play(s, { vol: 0.55 * v, jitter: 0.12 });
       break;
     }
-    case 'hit': if (gate('hit', 50)) { tone(opt.crit ? 900 : 600, 0.05, 'square', 0.06 * v, -200); } break;
-    case 'hurt': if (gate('hurt', 120)) { tone(200, 0.12, 'sawtooth', 0.1 * v, -80); } break;
-    case 'boom': if (gate('boom', 60)) { noise(0.45, 0.45 * v, 220, 0.5); tone(90, 0.35, 'sine', 0.25 * v, -40); } break;
-    case 'reload': tone(700, 0.04, 'square', 0.05, 0); tone(900, 0.05, 'square', 0.05, 0, 0.12); break;
-    case 'reloaded': tone(1200, 0.05, 'square', 0.05); break;
-    case 'dry': if (gate('dry', 200)) tone(1600, 0.03, 'square', 0.04); break;
-    case 'swap': tone(500, 0.05, 'triangle', 0.08, 300); break;
-    case 'perfect': tone(880, 0.08, 'square', 0.08); tone(1320, 0.12, 'square', 0.08, 0, 0.08); break;
-    case 'coin': if (gate('coin', 60)) { tone(1320, 0.05, 'square', 0.05); tone(1760, 0.08, 'square', 0.05, 0, 0.05); } break;
-    case 'level': [523, 659, 784].forEach((f, i) => tone(f, 0.12, 'square', 0.07, 0, i * 0.08)); break;
-    case 'evolve': [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'square', 0.08, 0, i * 0.07)); break;
-    case 'death': tone(400, 0.5, 'sawtooth', 0.12, -300); break;
-    case 'possess': tone(300, 0.3, 'triangle', 0.12, 500); noise(0.2, 0.1, 3000, 2); break;
-    case 'convert': tone(600, 0.12, 'triangle', 0.08, 200); break;
-    case 'fall': tone(600, 0.6, 'sine', 0.12, -520); break;
-    case 'fruit': tone(800, 0.06, 'triangle', 0.08, 400); break;
-    case 'dodge': noise(0.12, 0.12, 3000, 1.5); break;
-    case 'skill': tone(240, 0.15, 'sawtooth', 0.1, 120); break;
-    case 'quake': noise(0.5, 0.4, 120, 0.5); break;
-    case 'zap': if (gate('zap', 80)) { noise(0.12, 0.15, 4000, 3); } break;
-    case 'tower': if (gate('tower', 150)) { tone(160, 0.2, 'square', 0.08, -60); } break;
-    case 'alarm': tone(660, 0.12, 'square', 0.07); tone(660, 0.12, 'square', 0.07, 0, 0.2); break;
-    case 'ui': tone(880, 0.04, 'square', 0.05); break;
-    case 'uiback': tone(500, 0.05, 'square', 0.05); break;
-    case 'buy': tone(988, 0.06, 'square', 0.06); tone(1318, 0.1, 'square', 0.06, 0, 0.06); break;
-    case 'win': [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.25, 'square', 0.08, 0, i * 0.12)); break;
-    case 'lose': [392, 349, 311, 261].forEach((f, i) => tone(f, 0.3, 'triangle', 0.1, 0, i * 0.16)); break;
+    case 'hit': if (gate('hit', 45)) play(opt.crit ? 'crit' : Math.random() < 0.5 ? 'hit1' : 'hit2', { vol: (opt.crit ? 0.5 : 0.45) * v, jitter: 0.2 }); break;
+    case 'hurt': if (gate('hurt', 140)) play(Math.random() < 0.5 ? 'hurt' : 'hurt2', { vol: 0.6, jitter: 0.1 }); break;
+    case 'boom': if (gate('boom', 70)) play(v > 0.6 ? 'boom2' : 'boom', { vol: 0.8 * v, jitter: 0.15 }); break;
+    case 'reload': play('reload', { vol: 0.55 }); break;
+    case 'reloaded': play('reloaded', { vol: 0.5 }); break;
+    case 'dry': if (gate('dry', 250)) play('dry', { vol: 0.4 }); break;
+    case 'swap': play('swap', { vol: 0.5 }); break;
+    case 'perfect': play('perfect', { vol: 0.6 }); break;
+    case 'overheat': play('overheat', { vol: 0.6 }); break;
+    case 'coin': if (gate('coin', 70)) play('coin', { vol: 0.35, jitter: 0.08 }); break;
+    case 'chest': play('chest', { vol: 0.6 }); break;
+    case 'level': play('level', { vol: 0.6 }); break;
+    case 'evolve': play('evolve', { vol: 0.7 }); break;
+    case 'death': play('death', { vol: 0.7 }); break;
+    case 'possess': play('possess', { vol: 0.7 }); break;
+    case 'convert': play('convert', { vol: 0.5 }); break;
+    case 'eject': play('eject', { vol: 0.5 }); break;
+    case 'fall': if (gate('fall', 200)) play('fall', { vol: 0.6 * v }); break;
+    case 'fruit': play('fruit', { vol: 0.6 }); break;
+    case 'dodge': play('dodge', { vol: 0.5, jitter: 0.1 }); break;
+    case 'skill': if (gate('skill', 120)) play('skill', { vol: 0.5 * v, jitter: 0.1 }); break;
+    case 'quake': if (gate('quake', 150)) play('quake', { vol: 0.8 * v }); break;
+    case 'zap': if (gate('zap', 90)) play('zap', { vol: 0.4, jitter: 0.15 }); break;
+    case 'shatter': play('shatter', { vol: 0.5 }); break;
+    case 'bite': if (gate('bite', 120)) play('bite', { vol: 0.35 * v, jitter: 0.2 }); break;
+    case 'tower': if (gate('tower', 150)) play('towershot', { vol: 0.45 * v, rate: 0.8 }); break;
+    case 'tower_down': play('tower_down', { vol: 0.9 }); break;
+    case 'respawn': play('respawn', { vol: 0.5 }); break;
+    case 'alarm': play('alarm', { vol: 0.6 }); break;
+    case 'shift': play('shift', { vol: 0.7 }); break;
+    case 'ui': play('ui_click', { vol: 0.5 }); break;
+    case 'uiselect': play('ui_select', { vol: 0.5 }); break;
+    case 'uiback': play('ui_back', { vol: 0.5 }); break;
+    case 'buy': play('ui_buy', { vol: 0.6 }); break;
+    case 'error': play('ui_error', { vol: 0.5 }); break;
+    case 'open': play('ui_open', { vol: 0.5 }); break;
+    case 'close': play('ui_close', { vol: 0.5 }); break;
+    case 'win': play('jingle_win', { vol: 0.8, bus: 'music' }); setTimeout(() => play('vo_win', { bus: 'voice' }), 700); break;
+    case 'lose': play('jingle_lose', { vol: 0.8, bus: 'music' }); setTimeout(() => play('vo_lose', { bus: 'voice' }), 700); break;
+    case 'vo': play('vo_' + opt.line, { bus: 'voice' }); break;
     default: break;
   }
 }

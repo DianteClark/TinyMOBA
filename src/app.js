@@ -2,7 +2,7 @@
 
 import { View } from './core/view.js';
 import { Controls } from './core/input.js';
-import { initAudio, setSound, sfx } from './core/audio.js';
+import { initAudio, setSound, sfx, playMusic } from './core/audio.js';
 import { Assets } from './core/assets.js';
 import { buildWeaponCatalog } from './data/weapons.js';
 import { RANGER_IDS } from './data/rangers.js';
@@ -21,7 +21,7 @@ export class App {
     this.controls = new Controls(View.canvas);
     this.controls.onButton = (id) => this.onButton(id);
     initAudio();
-    setSound(this.profile.settings.sound, this.profile.settings.volume);
+    setSound(this.profile.settings.sound, this.profile.settings.volume, this.profile.settings.music, this.profile.settings.voice);
     this.match = null;
     this.last = performance.now();
     this.menus = new Menus(this);
@@ -120,6 +120,8 @@ export class App {
 
   startMatch(cfg) {
     this.keepAwake(true);
+    playMusic('music_match');
+    setTimeout(() => sfx('vo', { line: 'fight' }), 600);
     this.stopBackground();
     this.menus.hide();
     this.controls.enabled = true;
@@ -136,6 +138,7 @@ export class App {
     this.controls.enabled = false;
     this.shop.close();
     const won = me && game.winner === me.team;
+    playMusic(null);
     sfx(won ? 'win' : 'lose');
     const p = this.profile;
     let stars = 0;

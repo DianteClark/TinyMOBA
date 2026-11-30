@@ -165,8 +165,8 @@ export class FX {
     for (const t of this.texts) {
       const k = 1 - t.life / t.max;
       g.globalAlpha = Math.min(1, t.life / (t.max * 0.4));
-      const size = t.big ? 10 : 8;
-      g.font = `${size}px TinyRangers`;
+      const size = 16;
+      g.font = `${size}px BoldPixels`;
       const pop = k < 0.15 ? 1 + (0.15 - k) * 3 : 1;
       g.save();
       g.translate(Math.round(t.x), Math.round(t.y));
