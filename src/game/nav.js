@@ -115,7 +115,8 @@ export class Nav {
           if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue;
           const i = y * m.w + x;
           const c = this.cost(i, team, opts);
-          if (c >= 0 && c < 5) return i;
+          // skip isolated pockets (e.g. rim stones in a room's corner) that nothing connects to
+          if (c >= 0 && c < 5 && (this.cost(i + 1, team, opts) >= 0 || this.cost(i - 1, team, opts) >= 0 || this.cost(i + m.w, team, opts) >= 0 || this.cost(i - m.w, team, opts) >= 0)) return i;
         }
       }
     }

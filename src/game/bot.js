@@ -260,6 +260,13 @@ export class BotBrain {
       const hurt = g.units.find((t) => t.type === 'tower' && t.team === r.team && !t.dead && t.hp < t.maxHp && g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && e.type === 'ranger' && g.map.roomAt(e.x, e.y)?.id === t.room));
       if (hurt) { this.goal = 'defend'; this.defendRoom = g.map.rooms[hurt.room]; return; }
     }
+    // a siege, once chosen, is a commitment (no flip-flopping every think)
+    if (this.goal === 'siege' && g.time < (this.siegeUntil || 0) && hpR > 0.35) {
+      const t = this.siege && g.ents.get(this.siege.id);
+      if (t && !t.dead && t.hp > 0 && !t.shielded) return;
+    }
+    // ...and so is deciding not to: don't re-roll for a few seconds
+    if (this.goal === 'lane' && g.time < (this.laneUntil || 0)) return;
     // press an advantage: numbers up, late game, or overtime -> group up and siege
     const usAlive = g.rangers.filter((a) => a.team === r.team && !a.dead).length;
     const themAlive = g.rangers.filter((a) => a.team !== r.team && !a.dead).length;
@@ -267,8 +274,10 @@ export class BotBrain {
     const enemyCoreOpen = g.units.some((u) => u.type === 'core' && u.team !== r.team && !u.shielded && u.hp > 0);
     if (hpR > 0.45 && (lead >= 2 || g.overtime || (enemyCoreOpen && lead >= 0 && this.rng.next() < 0.8) || (g.time > 600 && this.rng.next() < 0.45) || (lead >= 1 && g.time > 420 && this.rng.next() < 0.5))) {
       const tgt = this.siegeTarget();
-      if (tgt) { this.goal = 'siege'; this.siege = tgt; return; }
+      if (tgt) { this.goal = 'siege'; this.siege = tgt; this.siegeUntil = g.time + 10 + this.rng.next() * 6; return; }
     }
+    // junglers drift to the other lane now and then (decided at think time, not every frame)
+    if (r.lane === 'jungle' && this.goal !== 'lane' && this.rng.next() < 0.15) this.roamLane = this.roamLane === 'top' ? 'bot' : 'top';
     const roll = this.rng.next();
     const wantsJungle = r.lane === 'jungle' || roll < this.pers.jungle * 0.35;
     if (wantsJungle && this.jungleTarget()) { this.goal = 'jungle'; return; }
@@ -278,6 +287,7 @@ export class BotBrain {
       for (const e of g.rangers) if (e.team !== r.team && !e.dead && (!best || e.hp / e.maxHp < best.hp / best.maxHp)) best = e;
       if (best) { this.roamLane = best.y < g.map.h * T / 2 ? 'top' : 'bot'; }
     }
+    if (this.goal !== 'lane') this.laneUntil = g.time + 4 + this.rng.next() * 3;
     this.goal = 'lane';
   }
 
@@ -333,7 +343,14 @@ export class BotBrain {
         const group = g.rangers.filter((a) => a.team === r.team && !a.dead && Math.hypot(a.x - t.x, a.y - t.y) < 200).length;
         const k = tanked || group >= 2 || t.type === 'core' ? 50 : 175;
         const off = ((r.slot || 0) % 3 - 1) * 14;
-        return { x: t.x + (hx / hd) * k - (hy / hd) * off, y: t.y + (hy / hd) * k + (hx / hd) * off };
+        // walk back from the structure toward home and stop on the last solid ground
+        let best = { x: t.x, y: t.y + 20 };
+        for (let d = 24; d <= k; d += 8) {
+          const x = t.x + (hx / hd) * d - (hy / hd) * off, y = t.y + (hy / hd) * d + (hx / hd) * off;
+          if (!safeGround(g.map, x, y) || g.map.roomAt(x, y)?.id !== t.room) break;
+          best = { x, y };
+        }
+        return best;
       }
       this.goal = 'lane';
     }
@@ -343,7 +360,6 @@ export class BotBrain {
       this.goal = 'lane';
     }
     // lane: stand just behind our frontmost minion (or our frontmost tower)
-    if (r.lane === 'jungle' && this.rng.next() < 0.01) this.roamLane = this.roamLane === 'top' ? 'bot' : 'top';
     let lane = r.lane === 'jungle' ? this.roamLane : (this.pers.roam > 0.5 ? this.roamLane : r.lane);
     if (lane !== 'top' && lane !== 'bot') lane = 'top';
     const path = g.lanePaths[r.team + lane];
@@ -354,6 +370,15 @@ export class BotBrain {
       if ((c.pathI || 0) > front) { front = c.pathI || 0; frontUnit = c; }
     }
     let idx;
+    // our outermost living tower on this lane: never walk back behind it to meet a wave
+    const myTowers = g.units.filter((t) => t.type === 'tower' && t.team === r.team && t.lane === lane && !t.dead);
+    let ti = 2;
+    if (myTowers.length) {
+      const ref = myTowers.reduce((a, b) => (Math.abs(b.x - g.map.w * T / 2) < Math.abs(a.x - g.map.w * T / 2) ? b : a));
+      let bd = Infinity;
+      for (let i = 0; i < path.length; i++) { const d = Math.hypot(path[i].x - ref.x, path[i].y - ref.y); if (d < bd) { bd = d; ti = i; } }
+    }
+    if (frontUnit && front - 1 < ti) frontUnit = null;
     if (frontUnit) {
       // stand a little behind the front of our wave, toward home
       const back = path[Math.max(0, front - 1)];
