@@ -386,7 +386,9 @@ export class BotBrain {
       g.navCalls++;
       const opts = { fly: me.fly, hover: me.passive === 'hover' };
       this.path = g.nav.find(me.x, me.y, to.x, to.y, r.team, opts);
-      this.pathI = 1;
+      // if we're off-centre in our start tile and can't walk straight to the next
+      // waypoint, step to the start tile's centre first (no cutting corners into the void)
+      this.pathI = this.path && this.path.length > 1 && Math.hypot(this.path[0].x - me.x, this.path[0].y - me.y) > 5 && !this.walkClear(me, this.path[1], r.team, opts) ? 0 : 1;
       this.pathTarget = { x: to.x, y: to.y };
       this.repath = 1 + this.rng.next() * 0.5;
     }
@@ -394,20 +396,39 @@ export class BotBrain {
     const moved = Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y);
     this.lastPos = { x: me.x, y: me.y };
     if (moved < 0.2) this.stuck += dt; else this.stuck = 0;
-    if (this.stuck > 0.8) { this.stuck = 0; this.path = null; return { x: this.rng.next() - 0.5, y: this.rng.next() - 0.5 }; }
+    if (this.stuck > 0.6) {
+      this.stuck = 0; this.path = null; this.repath = 0;
+      // back off toward the middle of our current tile, which is always walkable
+      const cx = Math.floor(me.x / T) * T + T / 2 - me.x, cy = Math.floor(me.y / T) * T + T / 2 - me.y, cl = Math.hypot(cx, cy);
+      return cl > 1 ? { x: cx / cl, y: cy / cl } : { x: this.rng.next() - 0.5, y: this.rng.next() - 0.5 };
+    }
     if (!this.path || !this.path.length) {
       const dx = to.x - me.x, dy = to.y - me.y, d = Math.hypot(dx, dy);
       return d > 6 ? { x: dx / d, y: dy / d } : null;
     }
     while (this.pathI < this.path.length) {
       const p = this.path[this.pathI];
-      if (Math.hypot(p.x - me.x, p.y - me.y) < 7) this.pathI++;
+      const q = this.path[this.pathI + 1];
+      // reached it, or already past it along the path
+      let passed = false;
+      if (q) { const sx = q.x - p.x, sy = q.y - p.y; passed = (me.x - p.x) * sx + (me.y - p.y) * sy > 0 && Math.hypot(p.x - me.x, p.y - me.y) < 20; }
+      if (Math.hypot(p.x - me.x, p.y - me.y) < 7 || passed) this.pathI++;
       else break;
     }
+    // look ahead: if the next-but-one waypoint is in straight reach, skip ahead
+    const nxt = this.path[this.pathI + 1];
+    if (nxt && this.walkClear(me, nxt, r.team, { fly: me.fly })) this.pathI++;
     const p = this.pathI < this.path.length ? this.path[this.pathI] : to;
     const dx = p.x - me.x, dy = p.y - me.y, d = Math.hypot(dx, dy);
     if (d < 4) return null;
     return { x: dx / d, y: dy / d };
+  }
+
+  walkClear(me, p, team, opts) {
+    const g = this.game, W = g.map.w;
+    const a = Math.floor(me.y / T) * W + Math.floor(me.x / T);
+    const b = Math.floor(p.y / T) * W + Math.floor(p.x / T);
+    return g.nav.clearLine(a, b, team, opts || {});
   }
 
   hazardCheck(me, input) {
