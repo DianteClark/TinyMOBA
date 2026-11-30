@@ -59,7 +59,7 @@ export class Controls {
       { id: 'ult', x: ax + R * 0.95, y: ay - R - b * 0.9, r: b * 0.82, label: 'ULT' },
       { id: 'eject', x: ax + R + b * 0.2 + 8, y: ay - R * 0.35, r: b * 0.62, label: 'EXIT' },
       { id: 'recall', x: W - s.r - 22 - b * 0.55, y: H - Math.max(s.b, 8) - 16 - b * 0.55, r: b * 0.55, label: 'HOME' },
-      { id: 'shop', x: ax - R * 2.6 - b * 1.6, y: ay + R * 0.35, r: b * 0.9, label: 'SHOP' },
+      { id: 'shop', x: s.l + 14 + b * 0.95, y: Math.max(s.t, 6) + 96 + b * 0.8, r: b * 0.85, label: 'SHOP' },
     ];
   }
 

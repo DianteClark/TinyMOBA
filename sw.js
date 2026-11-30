@@ -1,6 +1,6 @@
 // Offline support. Code is network-first (so updates arrive as soon as
 // you're online), art is cache-first (it never changes between versions).
-const VERSION = 'tm-v1';
+const VERSION = 'tm-v2';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './src/ui/style.css',
   './gfx/tinyrangers.woff2', './icons/icon-180.png', './icons/icon-192.png',

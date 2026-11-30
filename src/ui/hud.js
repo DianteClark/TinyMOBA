@@ -84,16 +84,15 @@ export class HUD {
     text(g, String(game.score.blue), cx - 38, y + 21, TEAM_C.blue);
     g.textAlign = 'left';
     text(g, String(game.score.red), cx + 38, y + 21, TEAM_C.red);
-    // feed
-    let fy = y + 46;
+    // feed: right side, under the minimap
+    let fy = y + 82;
     g.font = '16px TinyRangers';
-    g.textAlign = 'center';
-    for (const f of this.feed) {
+    for (const f of this.feed.slice(-3)) {
       f.life -= 1 / 60;
       if (f.life <= 0) continue;
       g.globalAlpha = Math.min(1, f.life);
       const col = f.team === 'none' ? '#ffc83a' : f.team === 'blue' ? '#4fc3ff' : '#ff8a8a';
-      fitText(g, f.text, cx, fy, W * 0.42, col);
+      fitText(g, f.text, W - Math.max(s.r, 8) - 12, fy, W * 0.32, col, 'right');
       fy += 18;
       g.globalAlpha = 1;
     }
@@ -223,7 +222,13 @@ export class HUD {
     c.setVisible('swap', !me.dead && !!me.weapons[1]);
     c.setVisible('reload', !me.dead);
     c.setVisible('recall', !me.dead && !body);
-    if (me.dead) return;
+    if (me.dead) {
+      const b = c.buttons.find((x) => x.id === 'shop');
+      if (b) roundButton(g, View.cssW / 2, View.cssH * 0.55 + 118, b.r, '#ffc83a', 0, 'SHOP');
+      if (b) { b.x = View.cssW / 2; b.y = View.cssH * 0.55 + 118; this.shopMoved = true; }
+      return;
+    }
+    if (this.shopMoved) { this.shopMoved = false; c.relayout(); }
     // move stick
     const mv = c.move;
     if (mv.id !== null) {
@@ -321,7 +326,7 @@ export class HUD {
         g.fillStyle = 'rgba(0,0,0,0.5)';
         g.fillRect(sx + 3, sy + 3, 66 * (w.reloading / (w.reloadTotal || 1)), 32);
       }
-      if (i === 1 && me.stage < 1) { g.font = '16px TinyRangers'; text(g, 'SIDE', sx + 14, sy + 12, '#a99cc8'); }
+
       g.globalAlpha = 1;
     }
   }
@@ -354,7 +359,7 @@ export class HUD {
     g.font = '48px TinyRangers';
     text(g, String(Math.ceil(me.respawnT)), W / 2, H * 0.55 + 50, '#ffc83a', 3);
     g.font = '16px TinyRangers';
-    text(g, 'Tap SHOP to spend gold while you wait', W / 2, H * 0.55 + 80, '#a99cc8');
+    text(g, 'Spend gold while you wait', W / 2, H * 0.55 + 80, '#a99cc8');
   }
 }
 
