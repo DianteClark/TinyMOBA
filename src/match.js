@@ -10,6 +10,7 @@ import { HUD } from './ui/hud.js';
 import { View, viewArt } from './core/view.js';
 import { collides } from './game/physics.js';
 import { sfx, playMusic, ambience } from './core/audio.js';
+import { TEAM_C } from './ui/palette.js';
 
 export class Match {
   constructor(app, cfg) {
@@ -128,7 +129,8 @@ export class Match {
     this.world.me = me;
     const focus = me ? game.rangerUnit(me) : game.rangers[0];
     if (this.finale) this.world.follow(dt * 0.6, { x: this.finale.x, y: this.finale.y + 8 });
-    else if (focus) this.world.follow(dt, me && me.dead ? { x: me.x, y: me.y } : this.lerped(focus));
+    else if (focus) this.world.follow(dt, me && me.dead ? this.deathCamTarget(game, me, dt) : this.lerped(focus));
+    if (me && !me.dead) this.hud.deathCam = null;
     this.world.low = this.app.lowGfx;
     this.fpsT = (this.fpsT || 0) - dt;
     if (this.fpsT <= 0) { this.fpsT = 0.5; this.hud.fps = this.app.profile.settings.fps ? this.app.fpsStats() : null; }
@@ -149,6 +151,21 @@ export class Match {
       }
       setTimeout(() => this.app.onMatchEnd(this), fallen ? 3400 : 2200);
     }
+  }
+
+  // death cam: linger on your body, then follow whoever got you (or a teammate)
+  deathCamTarget(game, me, dt) {
+    const c = this.hud.deathCam || (this.hud.deathCam = { t: 0, by: me.killedBy || null });
+    c.t += dt;
+    if (c.t < 1.4) { c.name = null; return { x: me.x, y: me.y }; }
+    let r = c.by ? game.ents.get(c.by) : null;
+    if (!r || r.dead || r.type !== 'ranger') {
+      r = game.rangers.find((a) => a.team === me.team && !a.dead && a !== me) || null;
+      c.by = r ? r.id : null;
+    }
+    if (!r) { c.name = null; return { x: me.x, y: me.y }; }
+    c.name = r.name; c.color = r.team === 'blue' ? TEAM_C.blue : TEAM_C.red;
+    return this.lerped(game.rangerUnit(r));
   }
 
   lerped(u) {
@@ -266,6 +283,10 @@ export class Match {
       case 'active': { const v = ev.id === myId ? 1 : near(ev.x, ev.y) * 0.7; if (v > 0.05) sfx(ev.kind === 'purple' ? 'dodge' : ev.kind === 'grey' ? 'shatter' : ev.kind === 'green' ? 'fruit' : ev.kind === 'yellow' ? 'zap' : ev.kind === 'blu' ? 'skill' : 'lob', { vol: v }); break; }
       case 'tele': if (near(ev.x, ev.y) > 0.25) sfx('skill', { vol: 0.5, rate: 0.7 }); break;
       case 'breach': sfx('alarm'); break;
+      case 'lategame': sfx('alarm'); this.hud.say('LATE GAME', '#ff9a3a', 2.4, 'Towers take extra damage. Push!'); break;
+      case 'dropwarn': sfx('alarm'); this.hud.say('SUPPLY DROP INCOMING', '#ffc83a', 2.4, 'Check the map. Fight for it!'); break;
+      case 'droplanded': { const v = near(ev.x, ev.y); sfx('boom', { vol: Math.max(0.3, v) }); break; }
+      case 'dropopen': sfx('chest'); if (ev.id === myId) sfx('evolve'); break;
       case 'convert': if (ev.by === myId) sfx('convert'); break;
       case 'fall': if (near(ev.x, ev.y) > 0.2) sfx('fall'); break;
       case 'fruit': if (ev.id === myId) sfx('fruit'); break;

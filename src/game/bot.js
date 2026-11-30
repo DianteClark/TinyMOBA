@@ -78,6 +78,8 @@ export class BotBrain {
     const w = r.weapons[r.active];
     const s = wstats(g, r, w);
     let moveTo = this.goalPoint();
+    // on the crate: hold still and let the channel tick
+    if (this.goal === 'drop' && this.dropAt && Math.hypot(this.dropAt.x - me.x, this.dropAt.y - me.y) < (me.r || 6) + 12) moveTo = null;
     let combat = false;
     if (tgt && this.targetSeen > this.diff.react) {
       combat = true;
@@ -260,6 +262,15 @@ export class BotBrain {
       const hurt = g.units.find((t) => t.type === 'tower' && t.team === r.team && !t.dead && t.hp < t.maxHp && g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && e.type === 'ranger' && g.map.roomAt(e.x, e.y)?.id === t.room));
       if (hurt) { this.goal = 'defend'; this.defendRoom = g.map.rooms[hurt.room]; return; }
     }
+    // supply drops are worth a detour (and a fight)
+    const drop = g.items.find((it) => it.kind === 'drop' && !it.open) || (g.dropWarn && g.dropWarn.at - g.time < 8 ? g.dropWarn : null);
+    if (drop && hpR > 0.5) {
+      const d = Math.hypot(drop.x - u.x, drop.y - u.y);
+      const mates = g.rangers.filter((a) => a.team === r.team && !a.dead && a !== r);
+      const closer = mates.filter((a) => Math.hypot(drop.x - a.x, drop.y - a.y) < d).length;
+      if (closer < 2 && d < 900 && (this.goal === 'drop' || this.rng.next() < 0.7)) { this.goal = 'drop'; this.dropAt = { x: drop.x, y: drop.y }; return; }
+    }
+    if (this.goal === 'drop') this.goal = 'lane';
     // a siege, once chosen, is a commitment (no flip-flopping every think)
     if (this.goal === 'siege' && g.time < (this.siegeUntil || 0) && hpR > 0.35) {
       const t = this.siege && g.ents.get(this.siege.id);
@@ -333,6 +344,7 @@ export class BotBrain {
       if (e) return { x: e.x, y: e.y };
       this.goal = 'lane';
     }
+    if (this.goal === 'drop' && this.dropAt) return { x: this.dropAt.x + ((r.slot || 0) % 3 - 1) * 6, y: this.dropAt.y };
     if (this.goal === 'siege') {
       const t = this.siege && g.ents.get(this.siege.id);
       if (t && !t.dead && t.hp > 0 && !t.shielded) {

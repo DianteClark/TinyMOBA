@@ -14,7 +14,7 @@ import { RNG } from './game/rng.js';
 import { Menus } from './ui/menus.js';
 import { Shop } from './ui/shop.js';
 import { setTeamPalette } from './ui/palette.js';
-import { applyMatch } from './core/progress.js';
+import { applyMatch, checkAchievements } from './core/progress.js';
 import { OnlineUI } from './ui/online.js';
 
 export class App {
@@ -226,6 +226,12 @@ export class App {
       const first = won && (p.ladder || 0) <= i;
       if (first) { p.ladder = i + 1; summary.dailyStars += ladderReward(i); }
       summary.ladder = { i, won, first, reward: first ? ladderReward(i) : 0, rival: LADDER[i].rival, last: i === LADDER.length - 1 };
+    }
+    if (me) {
+      if (won) { p.winsBy = p.winsBy || {}; p.winsBy[me.ranger] = (p.winsBy[me.ranger] || 0) + 1; }
+      const myScore = game.score[me.team], theirScore = game.score[me.team === 'blue' ? 'red' : 'blue'];
+      summary.ach = checkAchievements(p, { st: me.stats, won, game, mode: game.mode, online: !!match.cfg.online, allDaily: summary.allDaily, myScore, theirScore });
+      for (const x of summary.ach) stars += x.stars;
     }
     if (me) { stars += summary.dailyStars; p.stars += summary.dailyStars; }
     this.save();

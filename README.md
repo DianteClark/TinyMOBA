@@ -21,6 +21,8 @@ Knock out any creature, climb on, and fight with its body while your gun stays y
 - **Elements and reactions**: soak + shock chains, soak + frost freezes, poison + fire explodes, fire on frozen makes steam
 - **Bots** with four difficulties and six personalities (Pusher, Body Hunter, Poke, Brawler, Roamer, Anchor)
 - **Online play** with 5-character invite codes (WebRTC, host-authoritative), bots fill empty seats
+- **Supply Drops**: contested crates land mid-map every few minutes; crack one for team gold and a 60s Overcharge
+- **Achievements**: 25 goals with star rewards, shown on the Profile screen
 - **Progression**: earn stars from matches to unlock guns and squads; save backup codes in Settings
 
 ## Credits

@@ -1,7 +1,7 @@
 // Client-side juice: particles, floating numbers, explosions, beams.
 // Driven by the simulation's event stream, never affects gameplay.
 
-import { anim, drawStrip, drawFrame, Assets } from '../core/assets.js';
+import { anim, drawStrip, drawFrame, Assets, skinFrame } from '../core/assets.js';
 import { ELEMENT_INFO } from '../data/weapons.js';
 import { RANGERS, STAGES } from '../data/rangers.js';
 
@@ -120,6 +120,8 @@ export class FX {
       case 'guard': if (Math.random() < 0.5) this.burst(ev.x, ev.y, '#d8f4ff', 3, 40, 0.25); break;
       case 'tele': break;
       case 'breach': this.shake = Math.max(this.shake, 3); break;
+      case 'droplanded': this.sprite(anim('wood/effects/explosion', 'explosion'), ev.x, ev.y - 6, 0.5, { scale: 0.7 }); this.ring(ev.x, ev.y, 34, '#ffc83a', 0.5); this.debris(ev.x, ev.y - 4, ['#c89a50', '#8a6030', '#ffe8a0'], 14); this.shake = Math.max(this.shake, 3); break;
+      case 'dropopen': this.burst(ev.x, ev.y - 8, '#ffc83a', 26, 110, 0.9); this.ring(ev.x, ev.y, 40, '#ffc83a', 0.6); if (ev.id === me) this.text(ev.x, ev.y - 34, 'OVERCHARGED!', '#ffc83a', { big: true, life: 1.6 }); break;
       case 'heal': if (ev.n >= 3) this.text(ev.x, ev.y - 18, '+' + ev.n, '#8ee23a'); break;
       case 'gold': if (ev.id === me) this.text(ev.x + 14, ev.y - 10, '+' + ev.n + 'g', '#ffc83a', { life: 0.9, rise: 26 }); break;
       case 'impact': this.sprite([3, 4], ev.x, ev.y, 0.14, { strip: ev.strip }); break;
@@ -147,7 +149,7 @@ export class FX {
         if (r && r.ranger && RANGERS[r.ranger]) {
           const key = anim(STAGES[r.stage || 0].dir(RANGERS[r.ranger].folder), 'idle')[0];
           const side = Math.random() < 0.5 ? -1 : 1;
-          this.sprites.push({ frames: [key], x: ev.x, y: ev.y - 10, t: 0, dur: 0.9, toss: { vx: side * 60, vy: 150, spin: side * 12 } });
+          this.sprites.push({ frames: [key], x: ev.x, y: ev.y - 10, t: 0, dur: 0.9, toss: { vx: side * 60, vy: 150, spin: side * 12 }, skin: r.skin });
         }
         this.burst(ev.x, ev.y - 8, '#ff5a6e', 14, 80, 0.7);
         this.ring(ev.x, ev.y, 30, '#ffffff', 0.35);
@@ -223,7 +225,9 @@ export class FX {
         g.translate(s.x + T.vx * t, s.y - (T.vy * t - 0.5 * 420 * t * t));
         g.rotate(T.spin * t);
         g.globalAlpha = Math.max(0, 1 - k * k);
-        g.drawImage(Assets.atlas, f[0], f[1], f[2], f[3], -f[2] / 2, -f[3] / 2, f[2], f[3]);
+        const sk = s.skin && s.skin !== 'classic' ? skinFrame(key, s.skin) : null;
+        if (sk) g.drawImage(sk, -f[2] / 2, -f[3] / 2);
+        else g.drawImage(Assets.atlas, f[0], f[1], f[2], f[3], -f[2] / 2, -f[3] / 2, f[2], f[3]);
         g.restore();
         continue;
       }

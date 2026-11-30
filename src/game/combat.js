@@ -30,7 +30,7 @@ export function wstats(game, ranger, w) {
   const s = {
     def, cls,
     dmg: def.dmg * (1 + 0.12 * u.stats.damage) * (w.buff > 0 ? 1.25 : 1),
-    cd: def.cd / (1 + 0.1 * u.stats.rate) / (w.frenzy > 0 ? 1.3 : 1),
+    cd: def.cd / (1 + 0.1 * u.stats.rate) / (w.frenzy > 0 ? 1.3 : 1) / (ranger && ranger.overT > 0 ? 1.2 : 1),
     range: def.range * (1 + 0.12 * u.stats.range),
     mag: def.mag ? Math.round(def.mag * (u.handling === 'extmag' ? 1.5 : 1)) : 0,
     energyMax: u.handling === 'extmag' ? 150 : 100,

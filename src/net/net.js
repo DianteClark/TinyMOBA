@@ -39,7 +39,7 @@ const R1 = (v) => Math.round(v * 10) / 10;
 const CREATURE_KEYS = ['kind', 'team', 'role', 'tier', 'r', 'hp', 'maxHp', 'state', 'facing', 'moving', 'rider', 'downT', 'z', 'burrowT', 'shellT', 'frozenT', 'burnT', 'poison', 'wetT', 'chillT', 'shockT', 'hurtT', 'windT', 'skillCd', 'fallT', 'leapT', 'siege', 'converted', 'speed', 'passive', 'fly', 'element', 'hitH', 'invulnT', 'tele', 'pending', 'skillDir', 'breach'];
 const PROJ_KEYS = ['team', 'vx', 'vy', 'kind', 'strip', 'sprite', 'z', 'age', 'minion', 'big', 'owner', 'ownerUnit'];
 const ZONE_KEYS = ['kind', 'team', 'r', 'life'];
-const ITEM_KEYS = ['kind', 'ready', 'fruit', 'open', 'progress', 'respawn', 'rare', 'room'];
+const ITEM_KEYS = ['kind', 'ready', 'fruit', 'open', 'progress', 'respawn', 'rare', 'room', 'contest', 'team', 'life'];
 const STRUCT_KEYS = ['team', 'hp', 'maxHp', 'dead', 'frame', 'target', 'shielded', 'hurtT', 'room', 'inner', 'r', 'lane', 'hitH'];
 const RANGER_SKIP = new Set(['input', 'cmds', 'assist', 'bot', 'ox', 'oy']);
 
@@ -67,7 +67,7 @@ export function encodeSnapshot(game, events) {
     else if (e.type === 'tower' || e.type === 'core') ents.push(pick(e, STRUCT_KEYS));
   }
   return {
-    t: 'snap', time: R1(game.time), score: game.score, overtime: game.overtime, shiftWarn: game.shiftWarn, teamBuff: game.teamBuff,
+    t: 'snap', time: R1(game.time), score: game.score, overtime: game.overtime, shiftWarn: game.shiftWarn, teamBuff: game.teamBuff, dropWarn: game.dropWarn,
     over: game.over, winner: game.winner, ents, ev: events,
   };
 }
@@ -78,6 +78,7 @@ export function applySnapshot(game, s) {
   game.overtime = s.overtime;
   game.shiftWarn = s.shiftWarn;
   game.teamBuff = s.teamBuff;
+  game.dropWarn = s.dropWarn || null;
   const seen = new Set();
   for (const o of s.ents) {
     seen.add(o.id);

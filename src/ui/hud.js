@@ -1,6 +1,6 @@
 // In-match HUD drawn on the canvas in CSS-pixel space (crisp at any DPR).
 
-import { Assets, anim, frameSize } from '../core/assets.js';
+import { Assets, anim, frameSize, skinFrame } from '../core/assets.js';
 import { View } from '../core/view.js';
 import { RANGERS, ACTIVES, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
 import { CLASSES, ELEMENT_INFO } from '../data/weapons.js';
@@ -56,7 +56,7 @@ export class HUD {
     this.drawControls(g, game, me);
     this.weaponPanel(g, game, me);
     this.announcements(g, W, H, dt);
-    if (me.dead) this.deathOverlay(g, me, W, H);
+    if (me.dead) this.deathOverlay(g, me, W, H, game);
     // online guest: the host stopped sending (their phone slept or the connection hiccuped)
     const net = this.netGuest;
     if (net && !game.over && (net.reconnecting > 0 || (net.lastSnapAt && performance.now() - net.lastSnapAt > 1500))) {
@@ -132,7 +132,8 @@ export class HUD {
     const face = anim(dir, 'idle')[0];
     g.save();
     g.beginPath(); g.arc(x + 24, y + 24, 20, 0, Math.PI * 2); g.clip();
-    spr(g, face, x + 24 - 24, y + 24 - 30, 1.5);
+    const sk = me.skin && me.skin !== 'classic' ? skinFrame(face, me.skin) : null;
+    if (sk) g.drawImage(sk, x, y - 6, sk.width * 1.5, sk.height * 1.5); else spr(g, face, x + 24 - 24, y + 24 - 30, 1.5);
     g.restore();
     // level badge
     g.font = '24px BoldPixels'; g.textAlign = 'center';
@@ -161,6 +162,7 @@ export class HUD {
     g.textAlign = 'left';
     const tag = body ? CREATURES[body.kind].name : (me.stage ? STAGES[me.stage].name + ' ' : '') + me.name;
     fitText(g, tag, bx + 35 + gw, by + 16, Math.max(40, Math.min(150 - gw, View.cssW / 2 - 130 - (bx + 35 + gw))), body ? '#c8d4e8' : info.color, 'left');
+    if (me.overT > 0) { g.font = '16px BoldPixels'; g.textAlign = 'left'; text(g, `OVERCHARGED ${Math.ceil(me.overT)}s`, bx, by + 34, Math.floor(this.time * 4) % 2 ? '#ffc83a' : '#fff3b0', 1); }
   }
 
   minimap(g, game, me, view, W, s) {
@@ -193,6 +195,9 @@ export class HUD {
       g.fillStyle = col;
       g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
     };
+    // supply drop: blinking crate marker
+    const dropAt = game.dropWarn || game.items.find((it) => it.kind === 'drop' && !it.open);
+    if (dropAt && Math.floor(this.time * 3) % 2) dot(dropAt.x, dropAt.y, '#ffc83a', 5);
     for (const u of game.units) {
       if (u.type === 'tower' || u.type === 'core') {
         const r = game.map.roomAt(u.x, u.y); if (!r) continue;
@@ -396,15 +401,19 @@ export class HUD {
     }
   }
 
-  deathOverlay(g, me, W, H) {
-    g.fillStyle = 'rgba(20,10,30,0.45)';
+  deathOverlay(g, me, W, H, game) {
+    g.fillStyle = 'rgba(20,10,30,0.3)';
     g.fillRect(0, 0, W, H);
+    const cam = this.deathCam;
+    if (cam && cam.name) {
+      g.font = '24px BoldPixels'; g.textAlign = 'center';
+      text(g, `WATCHING ${cam.name.toUpperCase()}`, W / 2, H * 0.3, cam.color || '#ff5a6e', 2);
+    }
+    // keep the middle clear so the death cam can show the fight
     g.font = '48px BoldPixels'; g.textAlign = 'center';
-    text(g, 'RESPAWN IN', W / 2, H * 0.55, '#f4efe6', 3);
-    g.font = '64px BoldPixels';
-    text(g, String(Math.ceil(me.respawnT)), W / 2, H * 0.55 + 50, '#ffc83a', 3);
+    text(g, `RESPAWN IN ${Math.ceil(me.respawnT)}`, W / 2, H * 0.68, '#ffc83a', 3);
     g.font = '24px BoldPixels';
-    text(g, 'Spend gold while you wait', W / 2, H * 0.55 + 80, '#a99cc8');
+    text(g, 'Spend gold while you wait', W / 2, H * 0.68 + 26, '#a99cc8');
   }
 }
 

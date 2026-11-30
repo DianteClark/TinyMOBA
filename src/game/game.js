@@ -53,6 +53,8 @@ export class Game {
     this.nextWave = FIRST_WAVE;
     this.nextShift = SHIFT_EVERY;
     this.shiftWarn = null;
+    this.nextDrop = 210; // first supply drop at 3:30
+    this.dropWarn = null;
     this.shiftLane = this.rng.next() < 0.5 ? 'top' : 'bot';
     this.feed = [];
     this.lanePaths = {};
@@ -182,7 +184,7 @@ export class Game {
       body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, actCd: 2, guard: 0, guardT: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
       squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null, rival: !!p.rival, skin: p.skin || 'classic',
-      stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0, actives: 0, maxStreak: 0, bigHit: 0, towers: 0, crabs: 0 },
+      stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0, actives: 0, maxStreak: 0, bigHit: 0, towers: 0, crabs: 0, drops: 0 },
       hitH: 9,
     }));
     this.recalcHp(r, true);
@@ -268,6 +270,7 @@ export class Game {
     this.updateZones(dt);
     this.updateHazards(dt);
     this.updateItems(dt);
+    this.updateDrops(dt);
     this.updateSpawns(dt);
     this.cleanup();
     this.checkEnd();
@@ -287,6 +290,7 @@ export class Game {
     r.gold += dt * 2.6;
     this.giveXp(r, dt * 1.1, true);
     if (r.elementBuff) { r.elementBuff.t -= dt; if (r.elementBuff.t <= 0) r.elementBuff = null; }
+    if (r.overT > 0) r.overT -= dt;
     r.dodgeCd = Math.max(0, r.dodgeCd - dt);
     r.ultCd = Math.max(0, r.ultCd - dt);
     r.actCd = Math.max(0, r.actCd - dt);
@@ -322,7 +326,7 @@ export class Game {
       speed = b.speed * (b.passive === 'swift' ? 1.15 : 1);
       if (b.burrowT > 0) speed *= 1.6;
     } else {
-      speed = RANGER_SPEED * 1.08;
+      speed = RANGER_SPEED * 1.08 * (r.overT > 0 ? 1.12 : 1);
       if (r.ultT > 0 && r.ranger === 'yellow') speed *= 1.4;
     }
     speed *= speedMul(u);
@@ -674,7 +678,8 @@ export class Game {
     }
   }
 
-  structureMul() { return this.overtime ? 2 : 1; }
+  // late game (last 3 minutes) softens structures so close games resolve before overtime
+  structureMul() { return this.overtime ? 2 : this.lateGame ? 1.4 : 1; }
 
   // Structures must fall in order: outer tower -> inner tower (same lane) -> core.
   // The core's shield drops once either inner tower is down.
@@ -701,6 +706,7 @@ export class Game {
     // deaths cost more as the match goes on, so late fights decide games
     const base = 5 + r.level * 1.25 + (this.time / 60) * 1.1;
     r.respawnT = Math.min(38, base) * (r.ranger === 'purple' ? 0.7 : 1) * (this.mods.has('rush') ? 0.7 : 1);
+    r.killedBy = kr ? kr.id : null;
     this.emit({ t: 'death', id: r.id, x: r.x, y: r.y, by: kr ? kr.id : null });
     const enemy = r.team === 'blue' ? 'red' : 'blue';
     this.score[enemy]++;
@@ -970,6 +976,71 @@ export class Game {
     }
   }
 
+  // ------------------------------------------------------------ supply drops
+  // Every few minutes a crate parachutes into a neutral room. Stand on it to
+  // crack it open (contested if both teams are on it): the opener's team gets
+  // gold and the opener is OVERCHARGED (faster fire and movement) for 60s.
+  updateDrops(dt) {
+    const every = this.mods.has('rush') ? 150 : 210;
+    if (!this.dropWarn && this.time >= this.nextDrop - 12 && !this.over) {
+      const rooms = this.map.rooms.filter((r) => r.role === 'middle' || r.role === 'boss' || r.role === 'jungle');
+      const room = rooms[this.rng.int(rooms.length)];
+      // a clear spot near the room's middle
+      let spot = null;
+      for (let rad = 0; rad < 6 && !spot; rad++) {
+        for (let k = 0; k < 12 && !spot; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          const x = (room.x0 + RW / 2 + Math.cos(a) * rad) * T, y = (room.y0 + RH / 2 + Math.sin(a) * rad * 0.7) * T;
+          const tx = Math.floor(x / T), ty = Math.floor(y / T);
+          if (this.map.get(tx, ty) === 1 && !this.map.block[this.map.idx(tx, ty)] && !this.map.trap[this.map.idx(tx, ty)]) spot = { x: tx * T + T / 2, y: ty * T + T / 2 };
+        }
+      }
+      if (!spot) { this.nextDrop += 30; return; }
+      this.dropWarn = { x: spot.x, y: spot.y, room: room.id, at: this.nextDrop };
+      this.emit({ t: 'dropwarn', x: spot.x, y: spot.y, room: room.id });
+      this.addFeed('Supply drop incoming!', 'none');
+    }
+    if (this.dropWarn && this.time >= this.dropWarn.at) {
+      const w = this.dropWarn;
+      this.dropWarn = null;
+      this.nextDrop += every;
+      for (const it of this.items) if (it.kind === 'drop') it.gone = true; // an unopened old one fades
+      this.items = this.items.filter((it) => { if (it.gone) this.ents.delete(it.id); return !it.gone; });
+      this.spawn({ type: 'item', kind: 'drop', x: w.x, y: w.y, room: w.room, open: false, progress: 0, contest: false, life: 90 });
+      blast(this, w.x, w.y, 26, 25, 'neutral', null, null, 220);
+      this.emit({ t: 'droplanded', x: w.x, y: w.y });
+    }
+    for (const it of this.items) {
+      if (it.kind !== 'drop' || it.open) continue;
+      it.life -= dt;
+      if (it.life <= 0) { it.gone = true; continue; }
+      const near = { blue: [], red: [] };
+      for (const r of this.rangers) {
+        if (r.dead) continue;
+        const u = this.rangerUnit(r);
+        if (Math.hypot(u.x - it.x, u.y - it.y) < u.r + 16) near[r.team].push(r);
+      }
+      const teams = ['blue', 'red'].filter((t) => near[t].length);
+      it.contest = teams.length > 1;
+      if (teams.length === 1) {
+        const team = teams[0];
+        if (it.team !== team) { it.team = team; it.progress = Math.max(0, it.progress - 0.6); }
+        const hurt = near[team].some((r) => r.hurtT > 0 || (r.body && this.ents.get(r.body)?.hurtT > 0));
+        it.progress += dt * (hurt ? 0.4 : 1) * (1 + (near[team].length - 1) * 0.35);
+        if (it.progress >= 3) {
+          const opener = near[team][0];
+          it.open = true; it.gone = true;
+          for (const r of this.rangers) if (r.team === team) this.giveGold(r, 150, it);
+          opener.overT = 60;
+          opener.stats.drops = (opener.stats.drops || 0) + 1;
+          this.emit({ t: 'dropopen', x: it.x, y: it.y, id: opener.id, team });
+          this.addFeed(`${opener.name} cracked the supply drop!`, team);
+        }
+      } else if (!teams.length) it.progress = Math.max(0, it.progress - dt * 0.5);
+    }
+    if (this.items.some((it) => it.gone)) this.items = this.items.filter((it) => { if (it.gone) this.ents.delete(it.id); return !it.gone; });
+  }
+
   eatFruit(r, fruit, at) {
     const u = this.rangerUnit(r);
     const boost = r.ranger === 'green' ? 1.5 : 1;
@@ -1007,11 +1078,23 @@ export class Game {
       this.shiftWarn = null;
       this.nextShift += SHIFT_EVERY;
     }
+    if (!this.lateGame && this.time >= this.matchLen - 180) {
+      this.lateGame = true;
+      this.emit({ t: 'lategame' });
+      this.addFeed('LATE GAME: towers are weakening!', 'none');
+    }
     if (!this.overtime && this.time >= this.matchLen) {
       this.overtime = true;
       this.updateShields();
       this.emit({ t: 'overtime' });
       this.addFeed('OVERTIME: Tiny Houses are crumbling!', 'none');
+    }
+    // late game: an exposed Tiny House starts to crumble, so mutual breaches don't stalemate
+    if (this.lateGame && !this.overtime && !this.over) {
+      for (const c of this.units) {
+        if (c.type !== 'core' || c.hp <= 1 || c.shielded) continue;
+        c.hp = Math.max(1, c.hp - 0.0025 * c.maxHp * dt);
+      }
     }
     // overtime: the Tiny Houses crumble, faster for the side that has lost more towers
     if (this.overtime && !this.over) {

@@ -330,3 +330,9 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 .skin { display: flex; flex-direction: column; align-items: center; padding: 3px 0; cursor: pointer; }
 .skin canvas { image-rendering: pixelated; }
 .skin.locked { opacity: .45; }
+
+.ach-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.ach { padding: 4px 6px; opacity: .55; }
+.ach.got { opacity: 1; border-image-source: url('../../gfx/ui/panel_night.png'); }
+.ach.got .t16 { color: var(--gold); }
+.ach-new { animation: popin .4s ease-out both; }

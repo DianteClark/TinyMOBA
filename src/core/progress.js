@@ -104,3 +104,45 @@ export function applyMatch(p, me, won, game, online) {
   p.stats.best = Math.max(p.stats.best || 0, st.kills);
   return out;
 }
+
+// ---------------------------------------------------------------- achievements
+// check(ctx) gets { st, won, game, p, mode, ladder, online, allDaily, myScore, theirScore }
+export const ACHIEVEMENTS = [
+  { id: 'win1', name: 'First Win', desc: 'Win a match.', stars: 3, check: (c) => c.won },
+  { id: 'played10', name: 'Regular', desc: 'Play 10 matches.', stars: 3, check: (c) => c.p.stats.matches >= 10 },
+  { id: 'played50', name: 'Veteran', desc: 'Play 50 matches.', stars: 8, check: (c) => c.p.stats.matches >= 50 },
+  { id: 'hattrick', name: 'Hat Trick', desc: 'Take down 3 rangers in one match.', stars: 2, check: (c) => c.st.kills >= 3 },
+  { id: 'rampage', name: 'Rampage', desc: '5 takedowns in a row without dying.', stars: 5, check: (c) => c.st.maxStreak >= 5 },
+  { id: 'untouchable', name: 'Untouchable', desc: 'Win without dying.', stars: 5, check: (c) => c.won && c.st.deaths === 0 },
+  { id: 'farmer', name: 'Farmer', desc: 'Finish off 60 minions in one match.', stars: 2, check: (c) => c.st.cs >= 60 },
+  { id: 'recruiter', name: 'Recruiter', desc: 'Convert 10 minions in one match.', stars: 2, check: (c) => c.st.captures >= 10 },
+  { id: 'rider', name: 'Beast Rider', desc: 'Ride 5 creatures in one match.', stars: 3, check: (c) => c.st.bodies >= 5 },
+  { id: 'crab', name: 'Crab Hunter', desc: 'Land the final blow on the Void Crab.', stars: 3, check: (c) => c.st.crabs >= 1 },
+  { id: 'demo', name: 'Demolition Crew', desc: 'Help take down 4 towers in one match.', stars: 3, check: (c) => c.st.towers >= 4 },
+  { id: 'supply', name: 'Supply Run', desc: 'Crack open a supply drop.', stars: 2, check: (c) => c.st.drops >= 1 },
+  { id: 'bighit', name: 'Big Hitter', desc: 'Deal 150 damage in a single hit.', stars: 3, check: (c) => c.st.bigHit >= 150 },
+  { id: 'skillful', name: 'Skillful', desc: 'Use your ranger skill 25 times in one match.', stars: 2, check: (c) => c.st.actives >= 25 },
+  { id: 'comeback', name: 'Comeback', desc: 'Win a match where the enemy had more takedowns.', stars: 5, check: (c) => c.won && c.theirScore > c.myScore },
+  { id: 'speedrun', name: 'Speedrun', desc: 'Win a full match in under 10 minutes.', stars: 5, check: (c) => c.won && c.mode !== 'rush' && c.game.time < 600 },
+  { id: 'rush', name: 'Rush Hour', desc: 'Win a Rush match.', stars: 3, check: (c) => c.won && c.mode === 'rush' },
+  { id: 'ladder5', name: 'Halfway Up', desc: 'Clear Ladder rung 5.', stars: 5, check: (c) => (c.p.ladder || 0) >= 5 },
+  { id: 'ladder10', name: 'King of the Ladder', desc: 'Clear the whole Ladder.', stars: 15, check: (c) => (c.p.ladder || 0) >= 10 },
+  { id: 'online', name: 'Plays Well With Others', desc: 'Finish an online match.', stars: 3, check: (c) => c.online },
+  { id: 'armory', name: 'Collector', desc: 'Unlock 25 guns.', stars: 5, check: (c) => c.p.unlocked.weapons.length >= 25 },
+  { id: 'mastery5', name: 'Specialist', desc: 'Reach mastery 5 with any ranger.', stars: 5, check: (c) => Object.values(c.p.mastery || {}).some((x) => masteryLevel(x).lv >= 5) },
+  { id: 'mastery10', name: 'Grand Master', desc: 'Reach mastery 10 with any ranger.', stars: 12, check: (c) => Object.values(c.p.mastery || {}).some((x) => masteryLevel(x).lv >= 10) },
+  { id: 'allrangers', name: 'All Rounder', desc: 'Win with all six rangers.', stars: 8, check: (c) => RANGER_IDS.every((id) => (c.p.winsBy || {})[id]) },
+  { id: 'dailies', name: 'Daily Grind', desc: 'Finish all three dailies in a day.', stars: 3, check: (c) => c.allDaily || (c.p.daily && c.p.daily.bonus) },
+];
+
+export function checkAchievements(p, ctx) {
+  p.ach = p.ach || {};
+  const out = [];
+  for (const a of ACHIEVEMENTS) {
+    if (p.ach[a.id]) continue;
+    let ok = false;
+    try { ok = !!a.check({ ...ctx, p }); } catch (e) { ok = false; }
+    if (ok) { p.ach[a.id] = Date.now(); p.stars += a.stars; out.push(a); }
+  }
+  return out;
+}

@@ -10,13 +10,18 @@ import { DIFFICULTY } from '../game/bot.js';
 import { LADDER, MUTATORS, ladderReward } from '../data/ladder.js';
 import { setTeamPalette } from './palette.js';
 import { exportCode, importCode } from '../core/storage.js';
-import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS } from '../core/progress.js';
+import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS, ACHIEVEMENTS } from '../core/progress.js';
 
 // ---------------------------------------------------------------- helpers
 const NEWS = {
-  id: '2.2',
+  id: '2.3',
   title: "WHAT'S NEW",
   items: [
+    ['Supply Drops.', 'Every few minutes a crate falls into the middle of the map. Stand on it to crack it open: your team gets 150 gold each and you get OVERCHARGED (faster shots and feet for 60s). Enemies on the crate stop the clock.'],
+    ['Achievements.', '25 of them, from First Win to King of the Ladder. Each pays stars. See them on your Profile.'],
+    ['Death cam.', 'When you go down, the camera follows whoever got you.'],
+    ['Late game.', 'In the last 3 minutes towers take extra damage and an open Tiny House starts to crumble, so close games end before overtime.'],
+    ['Skins everywhere.', 'Your skin now shows on your HUD portrait and in the knockout tumble.'],
     ['Ladder.', 'Climb ten rungs of named rivals, each with a twist (Swarm, Bouncy, Giants, Frenzy, Glass Cannons, Rush, Crabfest). First clears pay stars. Pick LADDER on the loadout screen.'],
     ['Rush mode.', '8 minute matches. Everyone starts SUPER with 700 gold.'],
     ['Skins.', 'Frost, Shadow, Gold and Neon skins unlock with ranger mastery.'],
@@ -217,6 +222,12 @@ export class Menus {
       row.appendChild(el('div', 't16 grow', `${h.k}/${h.d}/${h.a} <span class="dim">· ${h.cs} cs · ${Math.floor(h.t / 60)}:${String(h.t % 60).padStart(2, '0')}${h.online ? ' · online' : ''}</span>`));
       right.appendChild(row);
     }
+    // achievements
+    const got = this.p.ach || {};
+    right.appendChild(el('div', 'section-label', `ACHIEVEMENTS ${Object.keys(got).length}/${ACHIEVEMENTS.length}`));
+    const ag = el('div', 'ach-grid');
+    for (const a of ACHIEVEMENTS) ag.appendChild(el('div', 'ach px-panel' + (got[a.id] ? ' got' : ''), `<div class="t16">${got[a.id] ? '★ ' : ''}${a.name}</div><div class="t8 dim">${a.desc}</div><div class="t8 gold-t">+${a.stars}★</div>`));
+    right.appendChild(ag);
     const st = this.p.stats;
     right.appendChild(el('div', 't8 dim', `ALL TIME: ${st.wins}W / ${st.matches} · ${st.kills} takedowns · ${st.bodies} rides · best ${st.best || 0} in a match`));
     body.appendChild(right);
@@ -727,7 +738,7 @@ export class Menus {
       const L = summary.ladder;
       head.appendChild(el('div', 't16 ' + (L.won ? 'gold-t' : 'dim'), L.won ? (L.first ? (L.last ? `LADDER CONQUERED! +${L.reward}★` : `Rung ${L.i + 1} cleared: ${L.rival} is beaten. +${L.reward}★`) : `${L.rival} beaten again.`) : `${L.rival} holds rung ${L.i + 1}. Run it back.`));
     }
-    if (summary && (summary.highlights.length || summary.daily.length || summary.mastery)) {
+    if (summary && (summary.highlights.length || summary.daily.length || summary.mastery || (summary.ach && summary.ach.length))) {
       const box = el('div', 'res-sum');
       if (summary.highlights.length) {
         const hl = el('div', 'hl-row');
@@ -742,6 +753,7 @@ export class Menus {
       }
       for (const d of summary.daily) side.appendChild(el('div', 't8', `${d.done ? '<span class="gold-t">DONE +3★</span>' : '<span class="dim">DAILY</span>'} ${d.text} <span class="dim">${Math.min(d.after, d.n)}/${d.n}</span>`));
       if (summary.allDaily) side.appendChild(el('div', 't8 gold-t', 'ALL DAILIES DONE +5★'));
+      for (const a of summary.ach || []) side.appendChild(el('div', 't8 ach-new', `<span class="gold-t">ACHIEVEMENT</span> ${a.name} <span class="dim">${a.desc}</span> <span class="gold-t">+${a.stars}★</span>`));
       box.appendChild(side);
       wrap.appendChild(box);
     }

@@ -324,6 +324,24 @@ export class WorldView {
 
   drawGroundMarks(g) {
     const game = this.game;
+    const W = game.dropWarn;
+    if (W && this.inView(W.x, W.y, 80)) {
+      const left = Math.max(0, W.at - game.time), k = 1 - Math.min(1, left / 12);
+      g.strokeStyle = `rgba(255,200,80,${0.5 + 0.4 * Math.sin(this.time * 10)})`; g.lineWidth = 1;
+      g.setLineDash([3, 3]); g.lineDashOffset = -this.time * 20;
+      g.beginPath(); g.ellipse(W.x, W.y, 28, 17, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.fillStyle = `rgba(20,10,30,${0.15 + k * 0.35})`;
+      g.beginPath(); g.ellipse(W.x, W.y + 2, 6 + k * 14, (6 + k * 14) * 0.5, 0, 0, Math.PI * 2); g.fill();
+      if (left < 2) {
+        // crate dropping in from above
+        const fr = anim('new_tileset/chests/supplies_chest', 'supplies_chest');
+        const [w2, h2] = frameSize(fr[0]);
+        const y = W.y - (left / 2) * 220;
+        drawFrame(g, fr[0], W.x - w2 / 2, y - h2 + 5);
+      }
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
+      label(g, `DROP ${Math.ceil(left)}`, W.x, W.y - 24, '#ffc83a');
+    }
     for (const room of game.map.rooms) {
       if (room.spawn && this.inView(room.spawn.x, room.spawn.y, 40)) {
         const c = TEAM_C[room.team];
@@ -508,6 +526,23 @@ export class WorldView {
   }
 
   drawItem(g, it) {
+    if (it.kind === 'drop') {
+      // light beacon so the crate reads from across the room
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+      const col = it.contest ? '255,90,90' : it.team ? (it.team === 'blue' ? '80,190,255' : '255,110,120') : '255,210,90';
+      const gr = g.createLinearGradient(0, it.y - 140, 0, it.y);
+      gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(1, `rgba(${col},${0.25 + 0.15 * pulse})`);
+      g.fillStyle = gr; g.fillRect(Math.round(it.x - 6), Math.round(it.y - 140), 12, 140);
+      const fr = anim('new_tileset/chests/supplies_chest', 'supplies_chest');
+      const i = Math.min(fr.length - 2, Math.floor((it.progress / 3) * (fr.length - 1)));
+      const [w2, h2] = frameSize(fr[i]);
+      shadow(g, it.x, it.y + 3, w2 / 2 + 2, 4);
+      drawFrame(g, fr[i], it.x - w2 / 2, it.y - h2 + 5 + (it.progress > 0 ? Math.round(Math.sin(this.time * 30)) : 0));
+      if (it.progress > 0) bar(g, it.x - 12, it.y - h2 - 4, 24, it.progress / 3, it.contest ? '#ff5a5a' : it.team === 'red' ? TEAM_C.red : TEAM_C.blue);
+      g.font = '16px BoldPixels'; g.textAlign = 'center';
+      label(g, it.contest ? 'CONTESTED' : 'SUPPLY DROP', it.x, it.y - h2 - 8, it.contest ? '#ff5a5a' : '#ffc83a');
+      return;
+    }
     if (it.kind === 'bush') {
       shadow(g, it.x, it.y + 5, 9, 3);
       g.drawImage(Assets.tiles, 144, 113, 16, 15, Math.round(it.x - 8), Math.round(it.y - 10), 16, 15);
@@ -590,6 +625,7 @@ export class WorldView {
     const aimDown = r.aimY > 0.2;
     if (!aimDown) this.drawGun(g, r, x, y - 10);
     this.spriteWithFlash(g, key, x - w / 2, top, flip, r.hurtT > 0, r.skin);
+    if (r.overT > 0 && Math.random() < 0.35) this.fx.parts.push({ x: x + (Math.random() - 0.5) * 10, y: top + h * 0.6, vx: 0, vy: -25, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffc83a' : '#fff3b0', size: 1, drag: 1 });
     if (r.guard > 0) {
       g.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 8);
       g.strokeStyle = '#d8f4ff'; g.lineWidth = 2;
