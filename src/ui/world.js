@@ -633,6 +633,18 @@ export class WorldView {
     const ok = isMinion || need <= me.stage;
     const near = Math.hypot(me.x - c.x, me.y - c.y) < 90;
     if (!near) return;
+    // only label the closest body so piles of downed minions don't stack prompts
+    if (this.hintFrame !== this.time) {
+      this.hintFrame = this.time;
+      let best = null, bd = 90;
+      for (const o of this.game.creatures) {
+        if (o.state !== 'downed' || o.converted || (o.role === 'minion' && o.team === me.team)) continue;
+        const d = Math.hypot(me.x - o.x, me.y - o.y);
+        if (d < bd) { bd = d; best = o.id; }
+      }
+      this.hintId = best;
+    }
+    if (c.id !== this.hintId && !(me.capture && me.capture.id === c.id)) return;
     const bob = Math.round(Math.sin(this.time * 6) * 1.5);
     g.font = '16px BoldPixels'; g.textAlign = 'center';
     if (!ok) { label(g, need === 2 ? 'ULTRA ONLY' : 'SUPER ONLY', c.x, topY - 4 + bob, '#ff8a8a'); return; }

@@ -58,7 +58,10 @@ export class FX {
   }
 
   text(x, y, str, color, opts = {}) {
-    this.texts.push({ x: x + (Math.random() - 0.5) * 6, y, str: String(str), color, life: opts.life || 0.8, max: opts.life || 0.8, big: !!opts.big, rise: opts.rise });
+    // fan numbers out so rapid hits don't print on top of each other
+    let ox = (Math.random() - 0.5) * 6;
+    for (const t of this.texts) if (Math.abs(t.x - x - ox) < 10 && Math.abs(t.y - y) < 8 && t.life > t.max * 0.6) { ox += (Math.random() < 0.5 ? -1 : 1) * 10; }
+    this.texts.push({ x: x + ox, y, str: String(str), color, life: opts.life || 0.8, max: opts.life || 0.8, big: !!opts.big, rise: opts.rise });
   }
 
   sprite(frames, x, y, dur, opts = {}) {
@@ -105,7 +108,7 @@ export class FX {
         break;
       }
       case 'heal': if (ev.n >= 3) this.text(ev.x, ev.y - 18, '+' + ev.n, '#8ee23a'); break;
-      case 'gold': if (ev.id === me) this.text(ev.x, ev.y, '+' + ev.n, '#ffc83a', { life: 1 }); break;
+      case 'gold': if (ev.id === me) this.text(ev.x + 14, ev.y - 10, '+' + ev.n + 'g', '#ffc83a', { life: 0.9, rise: 26 }); break;
       case 'impact': this.sprite([3, 4], ev.x, ev.y, 0.14, { strip: ev.strip }); break;
       case 'fizzle': this.sprite([4], ev.x, ev.y, 0.08, { strip: ev.strip }); break;
       case 'boom': {
