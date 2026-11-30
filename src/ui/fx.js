@@ -3,6 +3,7 @@
 
 import { anim, drawStrip, drawFrame, Assets } from '../core/assets.js';
 import { ELEMENT_INFO } from '../data/weapons.js';
+import { RANGERS, STAGES } from '../data/rangers.js';
 
 export class FX {
   constructor() {
@@ -140,14 +141,22 @@ export class FX {
       case 'convert': this.ring(ev.x, ev.y, 18, ev.team === 'blue' ? '#4fc3ff' : '#ff5a6e', 0.4); this.text(ev.x, ev.y - 22, 'CONVERTED', ev.team === 'blue' ? '#4fc3ff' : '#ff5a6e'); break;
       case 'possess': this.ring(ev.x, ev.y, 26, '#ffc83a', 0.5); this.burst(ev.x, ev.y - 8, '#ffc83a', 14, 80, 0.6); break;
       case 'eject': this.ring(ev.x, ev.y, 20, '#ffffff', 0.3); break;
-      case 'death':
+      case 'death': {
+        // the ranger tumbles off-screen like a knocked-out cartoon
+        const r = game.ents.get(ev.id);
+        if (r && r.ranger && RANGERS[r.ranger]) {
+          const key = anim(STAGES[r.stage || 0].dir(RANGERS[r.ranger].folder), 'idle')[0];
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.sprites.push({ frames: [key], x: ev.x, y: ev.y - 10, t: 0, dur: 0.9, toss: { vx: side * 60, vy: 150, spin: side * 12 } });
+        }
         this.burst(ev.x, ev.y - 8, '#ff5a6e', 14, 80, 0.7);
         this.ring(ev.x, ev.y, 30, '#ffffff', 0.35);
         this.sprite(['wood/effects/dead_spirit'], ev.x, ev.y - 10, 1.2, { float: 30 });
         if (ev.by === me) { this.text(ev.x, ev.y - 30, 'KO!', '#ffc83a', { big: true, life: 1.1 }); this.hitstop = Math.max(this.hitstop || 0, 0.08); this.shake = Math.max(this.shake, 4); }
         if (ev.id === me) this.shake = Math.max(this.shake, 6);
         break;
-      case 'level': if (ev.id === me) this.text(ev.x, ev.y - 30, 'LEVEL ' + ev.level, '#ffc83a', { big: true, life: 1.4 }); break;
+      }
+      case 'level': if (ev.id === me) { this.text(ev.x, ev.y - 30, 'LEVEL ' + ev.level, '#ffc83a', { big: true, life: 1.4 }); this.ring(ev.x, ev.y, 30, '#ffc83a', 0.5); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; this.parts.push({ x: ev.x, y: ev.y - 8, vx: Math.cos(a) * 30, vy: -60 - Math.random() * 40, life: 0.8, max: 0.8, color: i % 2 ? '#ffc83a' : '#fff3b0', size: 1, drag: 1.5 }); } } break;
       case 'evolve': this.ring(ev.x, ev.y, 34, '#ffc83a', 0.6); this.burst(ev.x, ev.y - 10, '#ffe9a0', 24, 120, 0.9); this.text(ev.x, ev.y - 34, ev.stage === 2 ? 'ULTRA!' : 'SUPER!', '#ffc83a', { big: true, life: 1.8 }); break;
       case 'fall': this.burst(ev.x, ev.y, '#2a1f4a', 6, 30, 0.4); break;
       case 'quake': this.ring(ev.x, ev.y, 46, '#ffe9a0', 0.35); this.shake = 6; break;
@@ -208,6 +217,16 @@ export class FX {
       const key = s.frames[i];
       const f = Assets.frames[key];
       if (!f) continue;
+      if (s.toss) {
+        const t = s.t, T = s.toss;
+        g.save();
+        g.translate(s.x + T.vx * t, s.y - (T.vy * t - 0.5 * 420 * t * t));
+        g.rotate(T.spin * t);
+        g.globalAlpha = Math.max(0, 1 - k * k);
+        g.drawImage(Assets.atlas, f[0], f[1], f[2], f[3], -f[2] / 2, -f[3] / 2, f[2], f[3]);
+        g.restore();
+        continue;
+      }
       g.save();
       g.translate(s.x, s.y - (s.float ? k * s.float : 0));
       if (s.rot) g.rotate(s.rot);

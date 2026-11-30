@@ -57,3 +57,12 @@ export const MAX_LEVEL = 12;
 export const RANGER_BASE_HP = 120;
 export const RANGER_HP_PER_LEVEL = 12;
 export const RANGER_SPEED = 58;
+
+// Palette-swap skins, unlocked by ranger mastery
+export const SKINS = [
+  { id: 'classic', name: 'Base', mastery: 0 },
+  { id: 'frost', name: 'Frost', mastery: 2 },
+  { id: 'shadow', name: 'Shadow', mastery: 4 },
+  { id: 'gold', name: 'Gold', mastery: 6 },
+  { id: 'neon', name: 'Neon', mastery: 9 },
+];

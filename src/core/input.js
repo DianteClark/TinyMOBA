@@ -62,6 +62,12 @@ export class Controls {
       { id: 'recall', x: W - s.r - 22 - b * 0.55, y: H - Math.max(s.b, 8) - 16 - b * 0.55, r: b * 0.55, label: 'HOME' },
       { id: 'shop', x: s.l + 14 + b * 0.95, y: Math.max(s.t, 6) + 96 + b * 0.8, r: b * 0.85, label: 'SHOP' },
     ];
+    // left-handed: aim stick and action buttons on the left, move on the right
+    if (this.leftHanded) {
+      const mx = (x) => W - x + (s.l - s.r);
+      this.layout.aim.x = mx(this.layout.aim.x);
+      for (const bt of this.buttons) if (bt.id !== 'shop') bt.x = mx(bt.x);
+    }
   }
 
   setVisible(id, v) { this.vis[id] = !!v; }
@@ -91,7 +97,8 @@ export class Controls {
     if (btn) { this.press(btn.id); this.pointers.set(e.pointerId, { kind: 'btn', id: btn.id }); return; }
     const L = this.layout;
     const da = Math.hypot(p.x - L.aim.x, p.y - L.aim.y);
-    if (this.aim.id === null && (da < L.aim.r * 1.6 || p.x > View.cssW * 0.55)) {
+    const aimSide = this.leftHanded ? p.x < View.cssW * 0.45 : p.x > View.cssW * 0.55;
+    if (this.aim.id === null && (da < L.aim.r * 1.6 || aimSide)) {
       this.aim.id = e.pointerId;
       this.aim.cx = da < L.aim.r * 1.6 ? L.aim.x : p.x;
       this.aim.cy = da < L.aim.r * 1.6 ? L.aim.y : p.y;
@@ -102,9 +109,9 @@ export class Controls {
       this.pointers.set(e.pointerId, { kind: 'aim' });
       return;
     }
-    if (this.move.id === null && p.x < View.cssW * 0.55) {
+    if (this.move.id === null && (this.leftHanded ? p.x > View.cssW * 0.45 : p.x < View.cssW * 0.55)) {
       this.move.id = e.pointerId;
-      const zx = Math.max(p.x, View.safe.l + L.R + 10);
+      const zx = this.leftHanded ? Math.min(p.x, View.cssW - View.safe.r - L.R - 10) : Math.max(p.x, View.safe.l + L.R + 10);
       const zy = Math.min(Math.max(p.y, L.R + 40), View.cssH - L.R - 10);
       this.move.ox = zx; this.move.oy = zy;
       this.move.x = p.x; this.move.y = p.y;

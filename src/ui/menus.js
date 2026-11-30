@@ -1,21 +1,28 @@
 // DOM menus: title, loadout, armory, squads, how-to, settings, results, pause.
 
-import { Assets, anim, frameSize } from '../core/assets.js';
+import { Assets, anim, frameSize, skinFrame } from '../core/assets.js';
 import { View } from '../core/view.js';
 import { sfx, setSound, playMusic } from '../core/audio.js';
-import { RANGERS, RANGER_IDS, STAGES, ACTIVES } from '../data/rangers.js';
+import { RANGERS, RANGER_IDS, STAGES, ACTIVES, SKINS } from '../data/rangers.js';
 import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons.js';
 import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
 import { DIFFICULTY } from '../game/bot.js';
 import { LADDER, MUTATORS, ladderReward } from '../data/ladder.js';
+import { setTeamPalette } from './palette.js';
 import { exportCode, importCode } from '../core/storage.js';
 import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS } from '../core/progress.js';
 
 // ---------------------------------------------------------------- helpers
 const NEWS = {
-  id: '2.1',
+  id: '2.2',
   title: "WHAT'S NEW",
   items: [
+    ['Ladder.', 'Climb ten rungs of named rivals, each with a twist (Swarm, Bouncy, Giants, Frenzy, Glass Cannons, Rush, Crabfest). First clears pay stars. Pick LADDER on the loadout screen.'],
+    ['Rush mode.', '8 minute matches. Everyone starts SUPER with 700 gold.'],
+    ['Skins.', 'Frost, Shadow, Gold and Neon skins unlock with ranger mastery.'],
+    ['New maps.', 'Twice as many room layouts, so every match plays differently.'],
+    ['Finales.', 'When a Tiny House falls, the camera swings over and it comes down in slow motion.'],
+    ['Options.', 'Left-handed controls and blue/orange team colours in Settings.'],
     ['Ranger skills.', 'Every ranger now has a skill on the coloured button: Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.'],
     ['Matches that end.', 'Respawns grow longer, streaks carry bounties, breached lanes send siege waves, and in overtime the Tiny Houses crumble.'],
     ['Read the fight.', 'Red zones show where creatures are about to hit, towers flash a laser when they lock on, and enemy shots glow red.'],
@@ -263,6 +270,31 @@ export class Menus {
     }
     left.appendChild(rg);
     showR(lo.ranger);
+    // skins unlocked by mastery
+    const skinRow = el('div', 'skin-row');
+    const drawSkins = () => {
+      skinRow.innerHTML = '';
+      const lv = masteryLevel((this.p.mastery || {})[lo.ranger] || 0).lv;
+      this.p.skins = this.p.skins || {};
+      const cur = this.p.skins[lo.ranger] || 'classic';
+      for (const sk of SKINS) {
+        const locked = lv < sk.mastery;
+        const b = el('div', 'skin px-panel' + (cur === sk.id ? ' sel' : '') + (locked ? ' locked' : ''));
+        const key = rangerFrames(lo.ranger)[0];
+        const cv = sk.id === 'classic' ? null : skinFrame(key, sk.id);
+        if (cv) { const c2 = document.createElement('canvas'); c2.width = cv.width * 1.5; c2.height = cv.height * 1.5; const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = false; g2.drawImage(cv, 0, 0, c2.width, c2.height); b.appendChild(c2); }
+        else b.appendChild(sprite(rangerFrames(lo.ranger), 1.5));
+        b.appendChild(el('div', 't8', locked ? `M${sk.mastery}` : sk.name.toUpperCase()));
+        b.addEventListener('click', () => {
+          if (locked) { sfx('error'); this.toast(`Reach ${RANGERS[lo.ranger].name} mastery ${sk.mastery} (PROFILE)`); return; }
+          sfx('uiselect'); this.p.skins[lo.ranger] = sk.id; this.app.save(); drawSkins();
+        });
+        skinRow.appendChild(b);
+      }
+    };
+    drawSkins();
+    rg.addEventListener('click', () => setTimeout(drawSkins, 0));
+    left.appendChild(skinRow);
     left.appendChild(descBox);
     const opts = el('div', 'row');
     opts.style.marginTop = '4px';
@@ -562,6 +594,8 @@ export class Menus {
     row('MUSIC', this.segmented([[0, 'OFF'], [0.25, 'LOW'], [0.45, 'MID'], [0.7, 'HIGH']], st.music, (v) => { st.music = v; apply(); }));
     row('ANNOUNCER', this.segmented([[true, 'ON'], [false, 'OFF']], st.voice, (v) => { st.voice = v; apply(); if (v) sfx('vo', { line: 'fight' }); }));
     row('GRAPHICS', this.segmented([['auto', 'AUTO'], ['high', 'HIGH'], ['low', 'LOW']], st.graphics || 'auto', (v) => { st.graphics = v; this.app.perf.forcedLow = false; this.app.save(); }));
+    row('CONTROLS', this.segmented([[false, 'RIGHT AIM'], [true, 'LEFT AIM']], !!st.leftHanded, (v) => { st.leftHanded = v; this.app.controls.leftHanded = v; this.app.controls.relayout(); this.app.save(); }));
+    row('TEAM COLOURS', this.segmented([['standard', 'BLUE/RED'], ['cb', 'BLUE/ORANGE']], st.palette || 'standard', (v) => { st.palette = v; setTeamPalette(v); this.app.save(); }));
     row('SHOW FPS', this.segmented([[true, 'ON'], [false, 'OFF']], !!st.fps, (v) => { st.fps = v; this.app.save(); }));
     col.appendChild(grid);
     col.appendChild(el('div', 'section-label', 'PLAYTEST'));

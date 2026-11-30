@@ -25,7 +25,7 @@ export class OnlineUI {
 
   myInfo() {
     const lo = this.p.loadout;
-    return { name: this.p.name || 'Ranger', ranger: lo.ranger, loadout: [lo.primary, lo.sidearm], squad: lo.squad, lane: lo.lane };
+    return { name: this.p.name || 'Ranger', ranger: lo.ranger, skin: (this.p.skins || {})[lo.ranger] || 'classic', loadout: [lo.primary, lo.sidearm], squad: lo.squad, lane: lo.lane };
   }
 
   menu() {
@@ -202,7 +202,7 @@ export class OnlineUI {
         if (takenLanes.has(lane)) lane = lanes.find((l) => !takenLanes.has(l)) || lane;
         takenLanes.add(lane);
         used.add(m.info.name);
-        players.push({ slot: players.length, team, human: m.kind === 'host', netPeer: m.peer || null, ranger: m.info.ranger, loadout: m.info.loadout, squad: m.info.squad, lane, name: m.info.name });
+        players.push({ slot: players.length, team, human: m.kind === 'host', netPeer: m.peer || null, ranger: m.info.ranger, skin: ['classic', 'frost', 'shadow', 'gold', 'neon'].includes(m.info.skin) ? m.info.skin : 'classic', loadout: m.info.loadout, squad: m.info.squad, lane, name: m.info.name });
       }
       for (let i = members.length; i < 3; i++) {
         const lane = lanes.find((l) => !takenLanes.has(l)) || 'top';

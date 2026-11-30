@@ -10,7 +10,7 @@ import { BIOMES } from '../data/biomes.js';
 import { wstats } from '../game/combat.js';
 import { MATCH_LEN } from '../game/game.js';
 
-const TEAM_C = { blue: '#4fc3ff', red: '#ff5a6e', none: '#ffc83a', neutral: '#ffc83a' };
+import { TEAM_C } from './palette.js';
 
 export class HUD {
   constructor(controls) {
@@ -110,7 +110,7 @@ export class HUD {
       f.life -= this.dt || 1 / 60;
       if (f.life <= 0) continue;
       g.globalAlpha = Math.min(1, f.life);
-      const col = f.team === 'none' ? '#ffc83a' : f.team === 'blue' ? '#4fc3ff' : '#ff8a8a';
+      const col = f.team === 'none' ? '#ffc83a' : TEAM_C[f.team] || '#ff8a8a';
       const fx = W - Math.max(s.r, 8) - 12, fw = Math.min(g.measureText(f.text).width, W * 0.32);
       g.fillStyle = 'rgba(18,14,32,0.55)';
       g.fillRect(fx - fw - 4, fy - 15, fw + 8, 18);
@@ -264,7 +264,7 @@ export class HUD {
       stickBase(g, mv.ox, mv.oy, L.R, true);
       stickKnob(g, mv.ox + mv.vx * L.R * 0.8, mv.oy + mv.vy * L.R * 0.8, L.R * 0.45, true);
     } else if (!c.mouse.active) {
-      const hx = View.safe.l + 30 + L.R, hy = View.cssH - 30 - L.R;
+      const hx = c.leftHanded ? View.cssW - View.safe.r - 30 - L.R : View.safe.l + 30 + L.R, hy = View.cssH - 30 - L.R;
       stickBase(g, hx, hy, L.R, false);
       g.globalAlpha = 0.6 + 0.15 * Math.sin(this.time * 2);
       g.font = '24px BoldPixels'; g.textAlign = 'center';

@@ -1,7 +1,7 @@
 // Draws the world: ground, hazards, y-sorted walls/props/units, projectiles,
 // bars and effects. All in art pixels; the camera scales to the screen.
 
-import { Assets, anim, drawFrame, drawStrip, drawRotated, frameSize, drawDeco } from '../core/assets.js';
+import { Assets, anim, drawFrame, drawStrip, drawRotated, frameSize, drawDeco, skinFrame } from '../core/assets.js';
 import { DECO } from '../data/deco_frames.js';
 import { DECOR } from '../data/biomes.js';
 import { View, viewArt } from '../core/view.js';
@@ -13,7 +13,7 @@ import { ELEMENT_INFO, CLASSES } from '../data/weapons.js';
 import { T, LIQUID, GATE, TOWER_RANGE } from '../game/map.js';
 import { wstats } from '../game/combat.js';
 
-const TEAM_C = { blue: '#4fc3ff', red: '#ff5a6e', neutral: '#d8d0ff' };
+import { TEAM_C } from './palette.js';
 const DUST = { forest: '#a8d080', autumn: '#d8a070', canyon: '#e0c098', crystal: '#d8e4f0', dunes: '#f8e0a0', volcano: '#c89088', snow: '#ffffff', gold: '#ffe8a0', jungle: '#b0c890', reef: '#d0f0ec' };
 const whiteCache = new Map();
 
@@ -547,8 +547,12 @@ export class WorldView {
     g.globalAlpha = 1;
   }
 
-  spriteWithFlash(g, key, x, y, flip, hurt) {
-    drawFrame(g, key, x, y, flip);
+  spriteWithFlash(g, key, x, y, flip, hurt, skin) {
+    const sk = skin && skin !== 'classic' ? skinFrame(key, skin) : null;
+    if (sk) {
+      if (flip) { g.save(); g.translate(Math.round(x) + sk.width, Math.round(y)); g.scale(-1, 1); g.drawImage(sk, 0, 0); g.restore(); }
+      else g.drawImage(sk, Math.round(x), Math.round(y));
+    } else drawFrame(g, key, x, y, flip);
     if (hurt) {
       const w = whiteFrame(key);
       if (w) {
@@ -585,7 +589,7 @@ export class WorldView {
     const top = y - h + 6 + bob;
     const aimDown = r.aimY > 0.2;
     if (!aimDown) this.drawGun(g, r, x, y - 10);
-    this.spriteWithFlash(g, key, x - w / 2, top, flip, r.hurtT > 0);
+    this.spriteWithFlash(g, key, x - w / 2, top, flip, r.hurtT > 0, r.skin);
     if (r.guard > 0) {
       g.globalAlpha = 0.35 + 0.15 * Math.sin(this.time * 8);
       g.strokeStyle = '#d8f4ff'; g.lineWidth = 2;
@@ -803,6 +807,21 @@ export class WorldView {
     const me = this.me ? this.game.rangerUnit(this.me) : null;
     const behind = me && !this.me.dead && me.y < y && Math.abs(me.x - x) < dw / 2 + 4 && me.y > y - dh;
     if (behind) g.globalAlpha = 0.45;
+    if (c.hp <= 0) {
+      // collapsing: the house sinks into its own rubble
+      c.fallT = (c.fallT || 0) + (this.lastDt || 0) * 0.5;
+      const k = Math.min(1, c.fallT / 1.2);
+      const keep = dh * (1 - k * 0.75);
+      g.save();
+      g.beginPath(); g.rect(x - dw / 2 - 2, y - dh - 10, dw + 4, dh + 16); g.clip();
+      g.globalAlpha = 1 - k * 0.3;
+      g.drawImage(Assets.atlas, fx[0], fx[1], fx[2], fx[3] * (keep / dh), Math.round(x - dw / 2 + Math.sin(this.time * 40) * 2 * (1 - k)), Math.round(y - keep + 6), dw, keep);
+      g.restore();
+      g.fillStyle = '#5a4a5a';
+      for (let i = 0; i < 9; i++) g.fillRect(Math.round(x - dw / 2 + 4 + ((i * 37) % (dw - 10))), Math.round(y - 2 - ((i * 13) % 8)), 4 + (i % 3), 3);
+      g.globalAlpha = 1;
+      return;
+    }
     g.drawImage(Assets.atlas, fx[0], fx[1], fx[2], fx[3], Math.round(x - dw / 2), Math.round(y - dh + 6), dw, dh);
     g.globalAlpha = 1;
     if (c.hurtT > 0) { g.globalAlpha = 0.3; g.fillStyle = '#fff'; g.fillRect(Math.round(x - dw / 2 + 6), Math.round(y - dh + 20), dw - 12, dh - 26); g.globalAlpha = 1; }

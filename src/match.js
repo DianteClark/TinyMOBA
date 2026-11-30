@@ -114,10 +114,21 @@ export class Match {
       ambience(game.over ? null : bed, game.over ? 0 : fire);
     }
     if (!this.lateMusic && game.time > 600) { this.lateMusic = true; if (this.app.match === this) playMusic('music_late'); }
-    this.fx.update(dt);
+    if (this.finale) {
+      const F = this.finale;
+      F.t += dt;
+      // a rolling chain of blasts across the house
+      if (F.booms < 9 && F.t > F.booms * 0.28) {
+        F.booms++;
+        this.fx.onEvent({ t: 'boom', x: F.x + (Math.random() - 0.5) * 50, y: F.y + 10 - Math.random() * 40, r: 30 + Math.random() * 20 }, game, -1);
+        if (F.booms % 3 === 1) sfx('boom', { vol: 0.8 });
+      }
+    }
+    this.fx.update(this.finale ? dt * 0.45 : dt);
     this.world.me = me;
     const focus = me ? game.rangerUnit(me) : game.rangers[0];
-    if (focus) this.world.follow(dt, me && me.dead ? { x: me.x, y: me.y } : this.lerped(focus));
+    if (this.finale) this.world.follow(dt * 0.6, { x: this.finale.x, y: this.finale.y + 8 });
+    else if (focus) this.world.follow(dt, me && me.dead ? { x: me.x, y: me.y } : this.lerped(focus));
     this.world.low = this.app.lowGfx;
     this.fpsT = (this.fpsT || 0) - dt;
     if (this.fpsT <= 0) { this.fpsT = 0.5; this.hud.fps = this.app.profile.settings.fps ? this.app.fpsStats() : null; }
@@ -127,7 +138,16 @@ export class Match {
     if (this.tutorial && !game.over) { this.tutorial.update(dt); this.tutorial.draw(); }
     if (game.over && !this.ended) {
       this.ended = true;
-      setTimeout(() => this.app.onMatchEnd(this), 2200);
+      // finale: swing the camera to the fallen Tiny House and let it come apart in slow motion
+      const fallen = game.units.find((u) => u.type === 'core' && u.hp <= 0);
+      if (fallen) {
+        this.finale = { t: 0, x: fallen.x, y: fallen.y - 20, booms: 0 };
+        const meNow = this.me();
+        const won = meNow && game.winner === meNow.team;
+        this.hud.announce = [];
+        this.hud.say(won ? 'VICTORY' : 'DEFEAT', won ? '#8ee23a' : '#ff5a6e', 3, won ? 'Their Tiny House is rubble' : 'Your Tiny House fell');
+      }
+      setTimeout(() => this.app.onMatchEnd(this), fallen ? 3400 : 2200);
     }
   }
 

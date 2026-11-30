@@ -13,6 +13,7 @@ import { pickBotLoadout, PERSONALITIES } from './game/bot.js';
 import { RNG } from './game/rng.js';
 import { Menus } from './ui/menus.js';
 import { Shop } from './ui/shop.js';
+import { setTeamPalette } from './ui/palette.js';
 import { applyMatch } from './core/progress.js';
 import { OnlineUI } from './ui/online.js';
 
@@ -22,6 +23,9 @@ export class App {
     this.profile = loadProfile(this.weapons.starters);
     this.controls = new Controls(View.canvas);
     this.controls.onButton = (id) => this.onButton(id);
+    this.controls.leftHanded = !!this.profile.settings.leftHanded;
+    this.controls.relayout();
+    setTeamPalette(this.profile.settings.palette || 'standard');
     initAudio();
     setSound(this.profile.settings.sound, this.profile.settings.volume, this.profile.settings.music, this.profile.settings.voice);
     this.match = null;
@@ -128,7 +132,7 @@ export class App {
     const myLane = p.loadout.lane;
     const lanes = ['top', 'bot', 'jungle'];
     const otherLanes = lanes.filter((l) => l !== myLane);
-    players.push({ slot: 0, team: 'blue', human: true, ranger: p.loadout.ranger, loadout: [p.loadout.primary, p.loadout.sidearm], squad: p.loadout.squad, lane: myLane, name: p.name || 'You' });
+    players.push({ slot: 0, team: 'blue', human: true, skin: (p.skins || {})[p.loadout.ranger] || 'classic', ranger: p.loadout.ranger, loadout: [p.loadout.primary, p.loadout.sidearm], squad: p.loadout.squad, lane: myLane, name: p.name || 'You' });
     const persForLane = (lane) => lane === 'jungle' ? rng.pick(['hunter', 'roamer', 'brawler']) : rng.pick(['pusher', 'poke', 'anchor', 'brawler']);
     const allyCount = (opts.size || 3) - 1;
     for (let i = 0; i < allyCount; i++) {
@@ -159,7 +163,7 @@ export class App {
       if (cfg.mutators.includes('rush')) cfg.mode = 'rush';
       cfg.ladder = rungI;
       const rival = cfg.players.find((p) => p.team === 'red');
-      if (rival) { rival.name = R.rival; rival.ranger = R.ranger; rival.rival = true; }
+      if (rival) { rival.name = R.rival; rival.ranger = R.ranger; rival.rival = true; rival.skin = rungI >= 8 ? 'neon' : rungI >= 5 ? 'gold' : rungI >= 2 ? 'shadow' : 'classic'; }
       return cfg;
     }
     return this.buildBotMatch({});

@@ -157,3 +157,40 @@ export function drawDeco(g, key, x, y, flip = false) {
     g.restore();
   } else g.drawImage(Assets.deco, f[0], f[1], f[2], f[3], dx, dy, f[2], f[3]);
 }
+
+// Recoloured copies of atlas frames for ranger skins (cached per frame+skin).
+const skinCache = new Map();
+function skinPixel(skin, r, g, b) {
+  const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+  if (lum < 28) return [r, g, b]; // keep outlines
+  switch (skin) {
+    case 'frost': return [lum * 0.62 + 20, lum * 0.86 + 25, Math.min(255, lum * 1.05 + 55)];
+    case 'shadow': return [lum * 0.42 + 26, lum * 0.32 + 16, lum * 0.55 + 40];
+    case 'gold': return [Math.min(255, lum * 1.15 + 30), Math.min(255, lum * 0.92 + 12), lum * 0.32];
+    case 'neon': return [255 - r * 0.6 + 20 > 255 ? 255 : 255 - r * 0.6 + 20, Math.min(255, b * 1.1 + 30), Math.min(255, g * 1.1 + 40)];
+    default: return [r, g, b];
+  }
+}
+export function skinFrame(key, skin) {
+  const k = key + '|' + skin;
+  let c = skinCache.get(k);
+  if (c !== undefined) return c;
+  const f = Assets.frames[key];
+  if (!f) { skinCache.set(k, null); return null; }
+  c = document.createElement('canvas');
+  c.width = f[2]; c.height = f[3];
+  const g = c.getContext('2d');
+  g.drawImage(Assets.atlas, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+  try {
+    const d = g.getImageData(0, 0, f[2], f[3]);
+    const p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      if (!p[i + 3]) continue;
+      const [nr, ng, nb] = skinPixel(skin, p[i], p[i + 1], p[i + 2]);
+      p[i] = nr; p[i + 1] = ng; p[i + 2] = nb;
+    }
+    g.putImageData(d, 0, 0);
+  } catch (e) { /* tainted: fall back to the plain frame */ }
+  skinCache.set(k, c);
+  return c;
+}

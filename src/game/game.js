@@ -181,7 +181,7 @@ export class Game {
       active: 0, swapT: 0, aimX: 1, aimY: 0,
       body: null, dead: false, respawnT: 0, dodgeT: 0, dodgeCd: 0, actCd: 2, guard: 0, guardT: 0, ultCd: 0, ultT: 0, recallT: 0,
       capture: null, elementBuff: null, aggressedT: -99, assist: {},
-      squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null, rival: !!p.rival,
+      squad: p.squad || 'basic', input: blankInput(), cmds: [], netPeer: p.netPeer || null, rival: !!p.rival, skin: p.skin || 'classic',
       stats: { kills: 0, deaths: 0, assists: 0, cs: 0, dmg: 0, captures: 0, bodies: 0, actives: 0, maxStreak: 0, bigHit: 0, towers: 0, crabs: 0 },
       hitH: 9,
     }));
