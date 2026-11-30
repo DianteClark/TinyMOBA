@@ -1,12 +1,47 @@
 # TinyMOBA
 
-A possession MOBA for the browser, built from the Tiny Rangers art kit.
+A possession MOBA for phones, built from the Tiny Rangers art kit.
 
-Knock out any creature, climb inside it, and fight with its body while your gun stays yours. The map is a set of connected dungeon rooms that change biome during the match.
+**Play it: https://dianteclark.github.io/TinyMOBA/**
 
-- **Design doc:** [DESIGN.md](DESIGN.md)
-- **Art:** [`assets/`](assets), one folder per Tiny Rangers biome pack, as individual animation-frame PNGs
+On iPhone: open the link in Safari, tap **Share → Add to Home Screen**, then launch it from your home screen for full-screen landscape play. It works offline against bots once loaded.
 
-## Status
+Knock out any creature, climb on, and fight with its body while your gun stays yours. The map is a set of connected dungeon rooms floating over the void, and lanes reshape into new biomes during the match.
 
-Design stage. The first playable slice (2 lanes, 3v3 against bots) is next.
+## What's in it
+
+- **3v3 on a 2-lane room map** with a jungle, a boss room, towers and a Tiny House core per team
+- **6 rangers** (duplicates allowed), each with a passive; Super at level 5, Ultra at level 10
+- **427 guns** generated from every weapon sprite in the kit: class rhythm, biome family, one signature trait each, plus hand-built oddballs (ramen toss, slingshot, squirt bottle, boomerang, flamethrower, prism rifle, gunblade)
+- **Magazines and reloads as cooldowns**, two weapon slots, and an upgrade machine (element, behavior, handling, tuning)
+- **Riding**: 30+ jungle creatures across 10 biomes, each with a signature skill (charge, slam, leap, burrow, beam...)
+- **Minions you can convert**, plus lane squads you unlock and bring into your lane
+- **Hazards**: void and pits (knockback can throw anyone in), lava, acid, water, spike traps and elemental vents
+- **Elements and reactions**: soak + shock chains, soak + frost freezes, poison + fire explodes, fire on frozen makes steam
+- **Bots** with four difficulties and six personalities (Pusher, Body Hunter, Poke, Brawler, Roamer, Anchor)
+- **Online play** with 5-character invite codes (WebRTC, host-authoritative), bots fill empty seats
+- **Progression**: earn stars from matches to unlock guns and squads; save backup codes in Settings
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `index.html`, `src/` | The game (plain ES modules, no build step) |
+| `src/game/` | Simulation: map, physics, combat, creatures, bots |
+| `src/ui/` | Rendering, HUD, menus, shop, online lobby |
+| `src/net/` | Online play |
+| `src/data/` | Biomes, weapons, creatures, rangers |
+| `gfx/` | Generated sprite atlas, tile sheets, pixel font |
+| `assets/` | The original Tiny Rangers packs |
+| `tools/` | `build_atlas.py`, `build_font.py`, `build_icons.py` |
+| `DESIGN.md` | Design doc |
+
+## Adding new art
+
+Drop a new pack folder into `assets/`, then run:
+
+```
+python3 tools/build_atlas.py
+```
+
+New weapon sprites under a `Weapons/<Class>/` folder become guns automatically. New creatures and biome tile kits are added in `src/data/creatures.js` and `src/data/biomes.js`. Bump `TM_VERSION` in `index.html` so phones fetch the new art.

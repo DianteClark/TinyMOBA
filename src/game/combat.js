@@ -583,7 +583,7 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     const sr = game.ents.get(credit);
     if (sr && sr.type === 'ranger') sr.stats.dmg += amt;
   }
-  game.emit({ t: 'dmg', id: u.id, x: u.x, y: u.y - (u.hitH || 8) * 2, n: Math.round(amt), crit: !!opt.crit, team: u.team });
+  game.emit({ t: 'dmg', id: u.id, x: u.x, y: u.y - (u.hitH || 8) * 2, n: Math.round(amt), crit: !!opt.crit, team: u.team, by: u.lastHit || null });
   if (u.hp <= 0) game.onZero(u, ownerId);
   return amt;
 }

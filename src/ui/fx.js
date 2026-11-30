@@ -58,9 +58,12 @@ export class FX {
     const elc = (e) => (ELEMENT_INFO[e] || ELEMENT_INFO.none).color;
     switch (ev.t) {
       case 'dmg': {
+        // only numbers that matter to you: damage you deal and damage you take
         const mine = ev.id === me || game.ents.get(ev.id)?.rider === me;
+        const byMe = ev.by === me;
+        if (!mine && !byMe && me !== -1) break;
         const color = ev.crit ? '#ffe23a' : mine ? '#ff6a6a' : '#ffffff';
-        if (ev.n >= 2 || ev.crit) this.text(ev.x, ev.y, ev.n + (ev.crit ? '!' : ''), color, { big: ev.crit || ev.n >= 50 });
+        if (ev.n >= 1 || ev.crit) this.text(ev.x, ev.y, ev.n + (ev.crit ? '!' : ''), color, { big: ev.crit || ev.n >= 50 });
         break;
       }
       case 'heal': if (ev.n >= 3) this.text(ev.x, ev.y - 18, '+' + ev.n, '#8ee23a'); break;

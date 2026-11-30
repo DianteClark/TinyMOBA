@@ -29,6 +29,13 @@ export class App {
     this.onlineUI = new OnlineUI(this);
     this.onlineMenu = () => this.onlineUI.menu();
     this.bgMatch = null;
+    this.wakeLock = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        // auto-pause offline matches when the app is backgrounded
+        if (this.match && !this.match.cfg.net && !this.match.paused) this.menus.pause();
+      } else if (this.match) this.keepAwake(true);
+    });
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -101,7 +108,18 @@ export class App {
     return cfg;
   }
 
+  // Keep the screen on during matches (Screen Wake Lock, iOS 16.4+).
+  async keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator && !this.wakeLock) {
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+      } else if (!on && this.wakeLock) { await this.wakeLock.release(); this.wakeLock = null; }
+    } catch (e) { this.wakeLock = null; }
+  }
+
   startMatch(cfg) {
+    this.keepAwake(true);
     this.stopBackground();
     this.menus.hide();
     this.controls.enabled = true;
@@ -112,6 +130,7 @@ export class App {
   }
 
   onMatchEnd(match) {
+    this.keepAwake(false);
     const game = match.game;
     const me = match.me();
     this.controls.enabled = false;
@@ -136,6 +155,7 @@ export class App {
   }
 
   quitMatch() {
+    this.keepAwake(false);
     if (this.match && this.match.cfg.net) this.match.cfg.net.close();
     this.match = null;
     this.controls.enabled = false;

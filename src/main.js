@@ -2,6 +2,16 @@ import { loadAssets } from './core/assets.js';
 import { initView } from './core/view.js';
 import { App } from './app.js';
 
+// iOS ignores user-scalable=no, so block pinch/double-tap zoom ourselves.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 300 && !(e.target.closest && e.target.closest('input, textarea, button, .chip, .wcell, .rcard, .wslot, canvas'))) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+
 async function boot() {
   const bar = document.querySelector('#boot .boot-bar i');
   const msg = document.querySelector('#boot .boot-msg');

@@ -1,202 +1,148 @@
 # TinyMOBA — Design Doc
 
-A possession MOBA built from the Tiny Rangers art kit, made as an HTML game that plays well on a phone.
+A possession MOBA built from the Tiny Rangers art kit, played on phones in landscape.
 
-**One-line pitch:** You're a tiny ranger. Knock out any creature on the map, climb inside it, and fight with its body while your gun stays yours.
+**One-line pitch:** You're a tiny ranger. Knock out a creature, climb on, and fight with its body while your gun stays yours.
 
-**Core formula:** Ranger (passive + growth) × Body (movement + signature move) × Gun (your build).
+**Core formula:** Ranger (passive + growth) × Body (movement + signature skill) × Gun (your build).
 
 ---
 
-## 1. Design pillars
+## 1. Pillars
 
-1. **Clean and readable.** One room is about one screen. One idea per room. Big outlines, clear team rings, no visual clutter.
+1. **Clean and readable.** One room is about one screen. Team rings under every unit, enemy bars red, ally bars blue, you in gold.
 2. **Bodies are temporary, guns are forever.** Your build lives on your weapon, not in an item shop.
 3. **Every fight is two lives.** Break the creature, then catch the ranger.
-4. **Short and snappy.** Target match length is 10–15 minutes.
+4. **Fifteen minutes.** Overtime starts at 15:00; the match is always decided by 20:00.
 
 ---
 
-## 2. Map: connected dungeon rooms
+## 2. Map
 
-- The map is a grid of hand-built rooms connected by doors (the two-pillar gates from the tileset).
-- **Layout (starting version):** 2 lanes, 3–4 rooms each, between two bases. Jungle rooms sit between the lanes and connect to both.
-- **Mode:** 3v3. (5v5 and 3 lanes can come later, but they're harder to read on a phone.)
-- **Camera:** eases between rooms so the whole fight is always on screen.
-- **Minimap:** built from the kit's `rooms_map` HUD piece, where each room is one icon.
+- A 5×3 grid of rooms floating over the void, joined by 2-tile bridges.
+- **Row 0 and row 2 are lanes** (corner → outer → middle → outer → corner). **Row 1** is blue base, blue jungle, boss room, red jungle, red base.
+- Each base has a team-only gate into its own jungle (the kit's barrier pillars).
+- Layouts are hand-built templates; the red side is a mirror of blue and the bottom lane is a vertical flip of the top lane, so the map is always fair.
+- 10 biome kits from the kit's tileset: Verdant Grove, Ember Woods, Rustrock Canyon, Prism Hollow, Sunspire Dunes, Cinder Peaks, Frostbite Pass, Gilded Vault, Tangle Ruins, Coral Shallows.
+
+### Hazards
+| Hazard | Effect |
+|---|---|
+| Void / pits | You can't walk off an edge, but knockback can throw anyone in. Rangers take 25% max HP and respawn at their last safe spot; creatures and bodies are lost. |
+| Lava | Burns and deals damage while standing in it |
+| Acid | Stacks poison |
+| Water | Slows and soaks (sets up freeze and chain lightning) |
+| Spike traps | Cycle up and down |
+| Fire / frost / poison vents | Erupt on a timer with their element |
 
 ### Biome shifts
-- Each room has a biome (Forest, Desert, Vulcano, Ice Crystal Peak, Void Realm, Underwater, …).
-- Every few minutes, one lane shifts. The doors flash for **~10 s** of warning, then the rooms swap tileset, props and hazard one at a time.
-- Rooms are self-contained templates, so new layouts can be added and rotated in at any time.
-
-| Biome | Hazard / rule (draft) |
-|---|---|
-| Forest | Tall grass hides you |
-| Desert | Quicksand patches slow you |
-| Vulcano | Lava pools burn |
-| Ice Crystal Peak / Frosty Forest | Ice floors make you slide |
-| Underwater | Bullets travel slower |
-| Void Realm | Low gravity: knockback is stronger |
-| Pirates Cave | Water channels split the room |
-
-### Bases
-- Each base is the **Tiny House**. Its rooms hold the weapon upgrade machine and the spawn point. The final fight of a match takes place inside it.
-- Each lane room has a tower. Destroying a room's tower claims the room for your team.
+Every 4 minutes one lane's non-base rooms are rebuilt as a new biome **and** a new layout. Doors flash for 10 s first. Towers move to the new room's tower spot.
 
 ---
 
 ## 3. Rangers
 
-There are six rangers: **Blu, Green, Grey, Purple, Red and Yellow**.
+Six rangers; duplicates allowed.
 
-- **Duplicates are allowed.** Teams are marked by a **colored ring under each player's feet**, not by ranger color.
-- Each ranger has **one passive** that changes how it treats bodies. Each one leans into an element.
+| Ranger | Passive |
+|---|---|
+| Red | Bodies hit 20% harder but slowly drain |
+| Blu | Takes over creatures 40% faster |
+| Green | Bodies slowly heal; fruit heals 50% more |
+| Yellow | Upgrades cost 20% less; reloads 15% faster |
+| Purple | Getting thrown out of a body sets off a blast; shorter ghost timer |
+| Grey | +35% ranger HP |
 
-| Ranger | Element lean | Passive (draft) |
-|---|---|---|
-| Red | Fire | Bodies deal +20% damage, but their HP drains over time |
-| Blu | Water | Takes over bodies 40% faster |
-| Green | Poison | Bodies slowly heal; fruit heals more |
-| Yellow | Electric | Cheaper weapon upgrades, faster reload |
-| Purple | Void | Getting thrown out of a body sets off a blast; shorter ghost wait after dying |
-| Grey | Frost | Extra ranger HP; the best at fighting without a body |
+**Without a body** a ranger is faster and has a dodge roll.
 
-### Playing without a body
-A ranger outside a body is **faster, smaller and has a dodge roll**. This rewards players who like playing as the ranger.
-
-### Evolutions (Base → Super → Ultra)
 | Stage | Level | Unlocks |
 |---|---|---|
-| Base | 1 | Primary weapon + basic pistol sidearm; can take over lane minions |
-| **Super** | ~5 | Super health bar; **the sidearm becomes a full second build slot**; can take over mid-size jungle beasts |
-| **Ultra** | ~10 | Ultra health bar; stronger passive; **a special move that only works without a body**; can take over boss creatures |
+| Base | 1 | Primary + sidearm; ride small creatures |
+| Super | 5 | Bigger HP; sidearm upgrades; ride mid creatures |
+| Ultra | 10 | Biggest HP; ride bosses; ULT (no-body special, per ranger) |
 
 ---
 
-## 4. Possession (riding inside)
+## 4. Creatures
 
-- **The map never pauses.** Possession is real-time.
-- **Taking over a creature:** finishing off a creature leaves it **knocked down for ~3 s**. Stand on it to take it over. That takes ~1 s for lane minions and 3 s or more for big jungle beasts. Enemies can interrupt it.
-- You can take only **enemy or neutral** creatures, never your own team's minions.
-- **The ranger rides inside.** While you're in a creature, its HP shows as your **armor bar** and your ranger's HP is safe beneath it.
-- **When the body dies:** you're thrown out with a short dash and **~1 s** of being unhittable.
-- **When the ranger dies:** you become the `dead_spirit` ghost and wait out a respawn timer.
-- **Bodies don't heal on their own.** Heal by eating fruit. This pushes you to keep swapping bodies.
+- **Lane minions are converted, not ridden.** Knock one out, stand on it for ~1 s, and it switches sides and pushes with your wave (max 6 converted per team).
+- **Jungle creatures are ridden.** Knock one out, stand on it, and climb on. Its HP is your armor bar; your ranger's HP is safe underneath. When it dies you're thrown clear with a second of invulnerability.
+- **Body tiers:** small (anyone), mid (Super), boss (Ultra). The Void Crab in the boss room grants the team +15% damage and stronger minions for 90 s.
+- **Skills:** Charge, Ground Slam, Shell Up, Spit, Spine Volley, Leap (crosses pits), Burrow, Beam.
+- Bodies don't heal on their own; fruit heals them.
 
-### What a body gives you
-- Move speed, size/hitbox and HP
-- One passive (e.g., ghosts go through walls, bats fly over pits, slimes bounce)
-- One **signature move** (the creature's own attack: a laser, a charge, a spit…)
-
-### Body tiers
-| Tier | Where | Take-over time |
-|---|---|---|
-| Small | Lane minions | ~1 s |
-| Mid | Jungle beasts | ~2–3 s (Super required) |
-| Boss | Boss rooms (e.g., the crab mech) | ~4 s (Ultra required) |
+### Lane squads
+Each laner brings a squad that marches with every wave in their lane. All squads cost the same budget (side-grades, not upgrades): Sprout Patrol, Pup Pack, Goblin Gunline, Bone Bandits, Viking Wall, Finch Flock (flyers), Pumpkin Brute, Antler Brute, Boulder Brute. From minute 5, every other wave also brings a siege golem.
 
 ---
 
-## 5. Guns: your build
+## 5. Guns
 
-Your build is your weapon instead of an item shop.
+Every gun sprite in the kit is a weapon (427 at launch). Each gun = **class rhythm** + **biome family** (name, stat lean, sometimes a built-in element) + **one signature trait** (burst fire, spin-up, ricochet, twin barrel, big finish, quickdraw, kickback dash, nova ring, seeker, phase shot, leech, arc rounds, parry, shockwave, cluster…). Specials are hand-built: Ramen Toss, Slingshot, Squirt Bottle, Boomerang, Rang Cannon, Prism Rifle, Dragon Breath, Gunblade.
 
-### Picking
-Before the match, pick a **weapon class**: pistol, SMG, rifle, shotgun, sniper, heavy, melee or throw.
+### Ammo and reload
+- Every gun has a magazine and a reload: emptying it is your "cooldown".
+- You carry two guns. Swapping takes 0.3 s; the holstered gun reloads at half speed.
+- Heavy guns burn energy and overheat; melee has no ammo.
+- Without Auto-Reload you tap RELOAD (or keep holding fire on empty, which starts a slower reload).
 
-### Ammo and reload (reload works like a cooldown)
-- Every gun has a **magazine** and a **reload time**. An empty magazine forces you to back off or switch weapons, so reloading does the job an ability cooldown does in other MOBAs.
-- **Two weapons:** every player carries a primary and a sidearm. The core loop is **back off → swap → re-engage**.
-- **Swap time:** ~0.3 s.
-- **A holstered weapon reloads at half speed.** That keeps swapping useful without making nonstop swapping the best play.
-- A **reload bar above your head** (using the kit's `weapon_shot_loading_bar`) shows everyone when you're vulnerable.
-
-| Class | Mag | Reload | Identity |
-|---|---|---|---|
-| Pistol | 8 | 0.8 s | Reliable sidearm |
-| SMG | 24 | 1.6 s | Close-range spray |
-| Rifle | 16 | 1.4 s | All-rounder |
-| Shotgun | 4 | 2.0 s | Burst at close range |
-| Sniper | 2 | 2.6 s | Hand-aim only, huge damage |
-| Heavy | — | Energy + overheat | Uses energy per shot instead of a magazine |
-| Melee | — | Swing timer | No ammo, but commits you to the fight |
-| Throw | 3 | 2.2 s | Lobbed shots that make zones |
-
-### Upgrade slots
-Spend gold at the **weapon upgrade machine** (in your base) or at **chests** on the map.
-
-| Slot | Options (pick one unless noted) |
+### Upgrade machine (in base, or while dead)
+| Slot | Options |
 |---|---|
-| **Element** | Fire, frost, electric, poison, water |
-| **Behavior** | Pierce, bounce, homing, wider spread |
-| **Handling** | Auto-reload (reloads after 1.5 s without firing), active reload (tap at the right moment on the reload bar for a fast reload and a damage buff), quick swap, extended magazine, reload burst (reloading sets off a short element blast), last-shot bonus (the final bullet in each magazine deals +50%) |
-| **Stats** | Fire rate, range, damage, crit (these stack in tiers) |
+| Element | Fire, Frost, Electric, Poison, Water |
+| Behavior | Pierce, Bounce, Homing, Wide Spread |
+| Handling | Auto-Reload, Active Reload, Quick Swap, Extended Mag, Reload Burst, Final Round |
+| Tuning | Damage, Fire Rate, Range, Crit (3 tiers each) |
 
-- **The gun's sprite changes as you upgrade.** The kit has several versions of each class across the biomes, so a maxed gun looks maxed.
-- The kit's **power-up icons** cover the upgrade menu (bounce, pierce, crit, fire chance, frost chance, …).
+### Reactions
+Water→Electric chains · Water→Frost freezes · Poison→Fire explodes · Fire on frozen makes steam · Electric shatters frozen.
 
-### Element reactions
-| Combo | Result |
-|---|---|
-| Water → Electric | Chains to nearby enemies |
-| Frost → Fire | A steam cloud that blocks vision |
-| Poison → Fire | Explosion |
-| Water → Frost | Freezes the target in an ice block |
-| Electric → Frost | Shatter for bonus damage |
-
-### Aiming (phone)
-- **Tap the fire button** to auto-target the nearest enemy in front of you.
-- **Drag the right stick** to aim by hand.
-- **Snipers only fire when aimed by hand.** That's where skill shows.
-- Homing is an upgrade, not the default.
+### Progression
+Start with 8 guns (one per core class). Earn ★ from matches (win/loss, kills, CS, riding) and unlock guns by rarity (Common 3★, Rare 6★, Epic 10★, Legend 15★) and squads.
 
 ---
 
-## 6. Fruit
-
-| Fruit | Effect |
-|---|---|
-| Health | Heals your body (or your ranger if you have no body) |
-| Energy | Refills energy for heavy weapons |
-| Heat | Bullets become fire for ~15 s |
-| Chill | Bullets become frost for ~15 s |
-| Poison | Bullets become poison for ~15 s |
-| Paralysis | Bullets become electric for ~15 s |
-
-**Where it comes from:**
-- bushes in jungle rooms that regrow on a timer
-- drops when creatures die
-- the merchant, who wanders the jungle rooms
+## 6. Economy
+- Gold: minion last hits, jungle kills, ranger kills/assists, towers, chests, and a passive trickle.
+- XP: same sources, shared with allies nearby.
+- Fruit bushes in jungle rooms regrow; chests in jungles and the boss room.
 
 ---
 
-## 7. Controls (phone first)
-
-- Left stick: move
-- Right stick: aim (or tap to auto-aim)
-- Buttons: **Fire**, **Body skill**, **Swap weapon**, **Dodge** (only without a body)
-- Stand on a knocked-down creature to take it over automatically (no extra button)
-
----
-
-## 8. First playable slice (milestone 1)
-
-- [ ] One base each, 2 lanes of 3 rooms, 2 jungle rooms
-- [ ] 3v3 with bots
-- [ ] 6 rangers with passives
-- [ ] ~10 creature bodies with a signature move each
-- [ ] ~15 guns across the classes, with magazines, reload and two weapon slots
-- [ ] Upgrade machine with the Element, Behavior and Handling slots
-- [ ] Fruit bushes
-- [ ] One lane biome shift
-- [ ] Twin-stick touch controls plus keyboard and mouse
+## 7. Towers and core
+- Towers only hit and can be hit inside their own room. They shoot minions first, but switch to any ranger who hurts an allied ranger under them; damage ramps on the same target.
+- The Tiny House core is shielded until one of its team's inner towers falls. It defends itself in its room.
+- Spawn pads heal allies and burn invaders.
+- **Overtime (15:00):** core shields drop, structures take double damage, waves come faster and every wave has a siege golem. At 20:00 the match is decided by towers, core HP and kills.
 
 ---
 
-## 9. Open questions
+## 8. Bots
+Two separate dials:
+- **Difficulty** (Rookie, Ranger, Veteran, Ultra): reaction time, aim error, strafing, dodging, tower sense, focus on low targets, buying.
+- **Personality**: Pusher, Body Hunter, Poke, Brawler, Roamer, Anchor — lane focus, jungling, roaming, spacing, build path and preferred guns.
+Bots path with A* over the room grid (hazard-aware costs), avoid diving towers without minion cover, recall to shop, convert minions and ride creatures.
 
-- Should gold come from last hits, kills, chests, or all three?
-- Does the body you're in change your gun at all (e.g., big bodies fire slower but hit harder)?
-- Should the match end by destroying a core inside the Tiny House, or by winning the final fight in its rooms?
-- How long should the respawn timer be early vs. late in the match?
+---
+
+## 9. Online
+- Host-authoritative over WebRTC (PeerJS public broker; the library is vendored in `vendor/`).
+- Host shares a 5-character code or a `?join=CODE` link. Empty seats are bots; a dropped player is taken over by a bot.
+- Guests send inputs; the host streams snapshots (~10/s) plus the event stream for effects and sound.
+
+---
+
+## 10. iPhone notes
+- Landscape only; portrait shows a "turn your phone" screen (iOS ignores orientation locks).
+- Controls and HUD respect safe-area insets (notch, home indicator).
+- Zoom, text selection and callouts are blocked; audio unlocks on first touch and resumes after interruptions.
+- Screen wake lock during matches; offline matches auto-pause when the app is backgrounded.
+- Saves live in localStorage with a copy-paste backup code.
+
+---
+
+## 11. Next ideas
+- Merchant creature wandering the jungle
+- More room templates per role
+- Ranked-style bot ladder; daily gun challenges
+- Cosmetic gun mastery

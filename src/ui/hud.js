@@ -337,7 +337,7 @@ export class HUD {
       g.save();
       g.translate(W / 2, y);
       g.scale(pop, pop);
-      g.font = '32px TinyRangers'; g.textAlign = 'center';
+      g.font = '24px TinyRangers'; g.textAlign = 'center';
       fitText(g, a.text, 0, 0, W * 0.6, a.color, 'center', 3);
       if (a.small) { g.font = '16px TinyRangers'; fitText(g, a.small, 0, 22, W * 0.6, '#f4efe6'); }
       g.restore();

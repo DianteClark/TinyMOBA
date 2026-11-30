@@ -460,8 +460,9 @@ export class WorldView {
     const bob = Math.round(Math.sin(this.time * 6) * 1.5);
     g.font = '8px TinyRangers'; g.textAlign = 'center';
     if (!ok) { label(g, need === 2 ? 'ULTRA ONLY' : 'SUPER ONLY', c.x, topY - 4 + bob, '#ff8a8a'); return; }
-    label(g, isMinion ? 'CONVERT' : 'RIDE', c.x, topY - 4 + bob, '#ffc83a');
-    if (me.capture && me.capture.id === c.id) {
+    const channeling = me.capture && me.capture.id === c.id;
+    if (!channeling) label(g, isMinion ? 'CONVERT' : 'RIDE', c.x, topY - 4 + bob, '#ffc83a');
+    if (channeling) {
       const p = me.capture.t / (me.capture.need || 1);
       g.strokeStyle = '#1a1020'; g.lineWidth = 3;
       g.beginPath(); g.arc(c.x, c.y - 6, c.r + 6, 0, Math.PI * 2); g.stroke();
