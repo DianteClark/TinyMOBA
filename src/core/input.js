@@ -57,16 +57,14 @@ export class Controls {
       { id: 'swap', x: ax - R * 0.15, y: ay - R - b * 1.25, r: b * 0.82, label: 'SWAP' },
       { id: 'reload', x: ax - R - b * 1.2, y: ay + R * 0.62, r: b * 0.78, label: 'RELOAD' },
       { id: 'ability', x: ax - R - b * 0.95, y: ay - R - b * 1.15, r: b * 0.85, label: 'SKILL' },
-      { id: 'ult', x: ax + R * 0.95, y: ay - R - b * 0.9, r: b * 0.82, label: 'ULT' },
+      { id: 'summon', x: ax + R * 0.95, y: ay - R - b * 0.9, r: b * 0.92, label: 'CALL' },
       { id: 'eject', x: ax + R + b * 0.2 + 8, y: ay - R * 0.35, r: b * 0.62, label: 'EXIT' },
-      { id: 'recall', x: W - s.r - 22 - b * 0.55, y: H - Math.max(s.b, 8) - 16 - b * 0.55, r: b * 0.55, label: 'HOME' },
-      { id: 'shop', x: s.l + 14 + b * 0.95, y: Math.max(s.t, 6) + 96 + b * 0.8, r: b * 0.85, label: 'SHOP' },
     ];
     // left-handed: aim stick and action buttons on the left, move on the right
     if (this.leftHanded) {
       const mx = (x) => W - x + (s.l - s.r);
       this.layout.aim.x = mx(this.layout.aim.x);
-      for (const bt of this.buttons) if (bt.id !== 'shop') bt.x = mx(bt.x);
+      for (const bt of this.buttons) bt.x = mx(bt.x);
     }
   }
 
@@ -191,7 +189,7 @@ export class Controls {
   }
 
   keyEdge(code) {
-    const map = { Space: 'skill', ShiftLeft: 'skill', KeyQ: 'swap', KeyR: 'reload', KeyF: 'ult', KeyE: 'eject', KeyB: 'recall', KeyG: 'shop', Tab: 'shop', KeyC: 'ability' };
+    const map = { Space: 'skill', ShiftLeft: 'skill', KeyQ: 'swap', KeyR: 'reload', KeyF: 'summon', KeyE: 'eject', KeyC: 'ability' };
     if (map[code]) this.press(map[code]);
   }
 
@@ -221,7 +219,7 @@ export class Controls {
       if (tap) { ax = v.x; ay = v.y; }
     }
     const e = this.edges;
-    const out = { mx, my, ax, ay, fire, tap, skill: !!e.skill, swap: !!e.swap, reload: !!e.reload, ult: !!e.ult, eject: !!e.eject, recall: !!e.recall, ability: !!e.ability };
+    const out = { mx, my, ax, ay, fire, tap, skill: !!e.skill, swap: !!e.swap, reload: !!e.reload, ult: false, eject: !!e.eject, recall: false, ability: !!e.ability, summon: e.summon ? '*' : null };
     this.edges = {};
     return out;
   }

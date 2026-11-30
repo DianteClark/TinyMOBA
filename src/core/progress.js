@@ -5,15 +5,15 @@ import { RANGERS, RANGER_IDS } from '../data/rangers.js';
 
 // ---------------------------------------------------------------- dailies
 const DAILY = [
-  { id: 'kills', text: 'Take down {n} rangers', stat: 'kills', n: [3, 6, 10] },
-  { id: 'cs', text: 'Finish off {n} minions', stat: 'cs', n: [30, 60, 100] },
-  { id: 'captures', text: 'Convert {n} minions', stat: 'captures', n: [4, 8, 14] },
-  { id: 'bodies', text: 'Ride {n} creatures', stat: 'bodies', n: [2, 4, 7] },
-  { id: 'dmg', text: 'Deal {n} damage', stat: 'dmg', n: [4000, 8000, 14000] },
-  { id: 'actives', text: 'Use your ranger skill {n} times', stat: 'actives', n: [8, 15, 25] },
-  { id: 'towers', text: 'Help destroy {n} towers', stat: 'towers', n: [2, 4, 6] },
+  { id: 'kills', text: 'Take down {n} rangers', stat: 'kills', n: [5, 12, 20] },
+  { id: 'assists', text: 'Get {n} assists', stat: 'assists', n: [3, 6, 10] },
+  { id: 'dmg', text: 'Deal {n} damage', stat: 'dmg', n: [3000, 6000, 10000] },
+  { id: 'actives', text: 'Use your ranger skill {n} times', stat: 'actives', n: [6, 12, 20] },
+  { id: 'summons', text: 'Call in {n} summons', stat: 'summons', n: [2, 4, 7] },
+  { id: 'summonKills', text: 'Take out {n} enemy summons', stat: 'summonKills', n: [2, 4, 7] },
+  { id: 'finishers', text: 'Finish {n} rangers with a last-round finisher', stat: 'finishers', n: [1, 3, 5] },
   { id: 'wins', text: 'Win {n} matches', stat: 'win', n: [1, 2, 3] },
-  { id: 'crab', text: 'Defeat the Void Crab', stat: 'crabs', n: [1, 1, 2] },
+  { id: 'streak', text: 'Get a {n} takedown streak', stat: 'maxStreak', best: true, n: [3, 5, 7] },
   { id: 'play', text: 'Play {n} matches as {r}', stat: 'asRanger', n: [1, 2, 3] },
 ];
 export const DAILY_REWARD = 3;
@@ -69,6 +69,7 @@ export function applyMatch(p, me, won, game, online) {
     let add = 0;
     if (t.stat === 'win') add = won ? 1 : 0;
     else if (t.stat === 'asRanger') add = me.ranger === c.r ? 1 : 0;
+    else if (t.best) add = Math.max(0, Math.round(st[t.stat] || 0) - c.prog);
     else add = Math.round(st[t.stat] || 0);
     if (!add) continue;
     const before = c.prog;
@@ -80,25 +81,24 @@ export function applyMatch(p, me, won, game, online) {
   // mastery
   p.mastery = p.mastery || {};
   const xp0 = p.mastery[me.ranger] || 0;
-  const gain = Math.round(120 + (won ? 120 : 0) + st.kills * 15 + st.assists * 6 + st.cs * 1.2 + st.captures * 6 + st.bodies * 12 + st.towers * 25 + st.crabs * 40);
+  const gain = Math.round(100 + (won ? 100 : 0) + st.kills * 14 + st.assists * 6 + st.summons * 10 + st.summonKills * 6 + st.finishers * 10);
   p.mastery[me.ranger] = xp0 + gain;
   const a = masteryLevel(xp0), b = masteryLevel(xp0 + gain);
   out.mastery = { ranger: me.ranger, gain, lv: b.lv, into: b.into, need: b.need, up: b.lv > a.lv };
   // history
   p.history = p.history || [];
-  p.history.unshift({ at: Date.now(), r: me.ranger, won, k: st.kills, d: st.deaths, a: st.assists, cs: st.cs, t: Math.round(game.time), online: !!online });
+  p.history.unshift({ at: Date.now(), r: me.ranger, won, k: st.kills, d: st.deaths, a: st.assists, pts: st.points, t: Math.round(game.time), online: !!online, arena: game.map.arena.name });
   p.history.length = Math.min(p.history.length, 15);
   // highlights: what stood out this match
   const all = game.rangers;
   const top = (k) => all.every((r) => r === me || (r.stats[k] || 0) <= (st[k] || 0)) && (st[k] || 0) > 0;
-  if (top('dmg')) out.highlights.push(['MOST DAMAGE', Math.round(st.dmg).toLocaleString()]);
   if (top('kills')) out.highlights.push(['MOST TAKEDOWNS', st.kills]);
-  if (top('cs')) out.highlights.push(['TOP FARMER', st.cs + ' minions']);
+  if (top('dmg')) out.highlights.push(['MOST DAMAGE', Math.round(st.dmg).toLocaleString()]);
+  if (top('points')) out.highlights.push(['MVP', st.points + ' pts']);
   if (st.maxStreak >= 3) out.highlights.push(['STREAK', st.maxStreak + ' in a row']);
-  if (st.bigHit >= 60) out.highlights.push(['BIGGEST HIT', Math.round(st.bigHit)]);
-  if (st.crabs) out.highlights.push(['CRAB SLAYER', 'Void Crab down']);
-  if (st.bodies >= 3) out.highlights.push(['RIDER', st.bodies + ' bodies']);
-  if (st.towers >= 2) out.highlights.push(['DEMOLITION', st.towers + ' towers']);
+  if (st.summons >= 2) out.highlights.push(['SUMMONER', st.summons + ' called in']);
+  if (st.finishers >= 2) out.highlights.push(['FINISHER', st.finishers + ' last-round takedowns']);
+  if (st.summonKills >= 3) out.highlights.push(['BEAST HUNTER', st.summonKills + ' summons down']);
   if (st.deaths === 0 && st.kills > 0) out.highlights.push(['UNTOUCHABLE', 'No deaths']);
   out.highlights = out.highlights.slice(0, 4);
   p.stats.best = Math.max(p.stats.best || 0, st.kills);
@@ -111,23 +111,23 @@ export const ACHIEVEMENTS = [
   { id: 'win1', name: 'First Win', desc: 'Win a match.', stars: 3, check: (c) => c.won },
   { id: 'played10', name: 'Regular', desc: 'Play 10 matches.', stars: 3, check: (c) => c.p.stats.matches >= 10 },
   { id: 'played50', name: 'Veteran', desc: 'Play 50 matches.', stars: 8, check: (c) => c.p.stats.matches >= 50 },
-  { id: 'hattrick', name: 'Hat Trick', desc: 'Take down 3 rangers in one match.', stars: 2, check: (c) => c.st.kills >= 3 },
-  { id: 'rampage', name: 'Rampage', desc: '5 takedowns in a row without dying.', stars: 5, check: (c) => c.st.maxStreak >= 5 },
-  { id: 'untouchable', name: 'Untouchable', desc: 'Win without dying.', stars: 5, check: (c) => c.won && c.st.deaths === 0 },
-  { id: 'farmer', name: 'Farmer', desc: 'Finish off 60 minions in one match.', stars: 2, check: (c) => c.st.cs >= 60 },
-  { id: 'recruiter', name: 'Recruiter', desc: 'Convert 10 minions in one match.', stars: 2, check: (c) => c.st.captures >= 10 },
-  { id: 'rider', name: 'Beast Rider', desc: 'Ride 5 creatures in one match.', stars: 3, check: (c) => c.st.bodies >= 5 },
-  { id: 'crab', name: 'Crab Hunter', desc: 'Land the final blow on the Void Crab.', stars: 3, check: (c) => c.st.crabs >= 1 },
-  { id: 'demo', name: 'Demolition Crew', desc: 'Help take down 4 towers in one match.', stars: 3, check: (c) => c.st.towers >= 4 },
-  { id: 'supply', name: 'Supply Run', desc: 'Crack open a supply drop.', stars: 2, check: (c) => c.st.drops >= 1 },
-  { id: 'bighit', name: 'Big Hitter', desc: 'Deal 150 damage in a single hit.', stars: 3, check: (c) => c.st.bigHit >= 150 },
-  { id: 'skillful', name: 'Skillful', desc: 'Use your ranger skill 25 times in one match.', stars: 2, check: (c) => c.st.actives >= 25 },
-  { id: 'comeback', name: 'Comeback', desc: 'Win a match where the enemy had more takedowns.', stars: 5, check: (c) => c.won && c.theirScore > c.myScore },
-  { id: 'speedrun', name: 'Speedrun', desc: 'Win a full match in under 10 minutes.', stars: 5, check: (c) => c.won && c.mode !== 'rush' && c.game.time < 600 },
-  { id: 'rush', name: 'Rush Hour', desc: 'Win a Rush match.', stars: 3, check: (c) => c.won && c.mode === 'rush' },
-  { id: 'ladder5', name: 'Halfway Up', desc: 'Clear Ladder rung 5.', stars: 5, check: (c) => (c.p.ladder || 0) >= 5 },
-  { id: 'ladder10', name: 'King of the Ladder', desc: 'Clear the whole Ladder.', stars: 15, check: (c) => (c.p.ladder || 0) >= 10 },
+  { id: 'kills10', name: 'Double Digits', desc: 'Take down 10 rangers in one match.', stars: 3, check: (c) => c.st.kills >= 10 },
+  { id: 'kills20', name: 'One Ranger Army', desc: 'Take down 20 rangers in one match.', stars: 8, check: (c) => c.st.kills >= 20 },
+  { id: 'streak5', name: 'Rampage', desc: '5 takedowns in a row without dying.', stars: 3, check: (c) => c.st.maxStreak >= 5 },
+  { id: 'streak10', name: 'Unstoppable', desc: '10 takedowns in a row without dying.', stars: 8, check: (c) => c.st.maxStreak >= 10 },
+  { id: 'untouchable', name: 'Untouchable', desc: 'Win without dying.', stars: 8, check: (c) => c.won && c.st.deaths === 0 && c.st.kills >= 5 },
+  { id: 'summon1', name: 'Beastcaller', desc: 'Call in a summon.', stars: 2, check: (c) => c.st.summons >= 1 },
+  { id: 'summon3', name: 'Menagerie', desc: 'Call in 3 summons in one match.', stars: 5, check: (c) => c.st.summons >= 3 },
+  { id: 'rex', name: 'Jurassic', desc: 'Call in a Rex.', stars: 5, check: (c) => (c.called || []).includes('rex') },
+  { id: 'rider', name: 'Polar Express', desc: 'Ride a summoned Polar Bear.', stars: 5, check: (c) => (c.called || []).includes('ride') },
+  { id: 'hunter', name: 'Beast Hunter', desc: 'Take out 5 enemy summons in one match.', stars: 3, check: (c) => c.st.summonKills >= 5 },
+  { id: 'finisher', name: 'Last Round', desc: 'Take down a ranger with a finisher round.', stars: 2, check: (c) => c.st.finishers >= 1 },
+  { id: 'finisher5', name: 'Closer', desc: '5 finisher takedowns in one match.', stars: 5, check: (c) => c.st.finishers >= 5 },
+  { id: 'skillful', name: 'Skillful', desc: 'Use your ranger skill 15 times in one match.', stars: 2, check: (c) => c.st.actives >= 15 },
+  { id: 'comeback', name: 'Comeback', desc: 'Win after trailing by 10 or more.', stars: 5, check: (c) => c.won && c.comeback },
+  { id: 'mvp', name: 'MVP', desc: 'Top the scoreboard in a win.', stars: 3, check: (c) => c.won && c.game.rangers.every((r) => r.stats.points <= c.st.points) },
   { id: 'online', name: 'Plays Well With Others', desc: 'Finish an online match.', stars: 3, check: (c) => c.online },
+  { id: 'arenas', name: 'Tourist', desc: 'Win on every arena.', stars: 5, check: (c) => ['courtyard', 'ruins', 'foundry', 'frostbite'].every((a) => (c.p.winsOn || {})[a]) },
   { id: 'armory', name: 'Collector', desc: 'Unlock 25 guns.', stars: 5, check: (c) => c.p.unlocked.weapons.length >= 25 },
   { id: 'mastery5', name: 'Specialist', desc: 'Reach mastery 5 with any ranger.', stars: 5, check: (c) => Object.values(c.p.mastery || {}).some((x) => masteryLevel(x).lv >= 5) },
   { id: 'mastery10', name: 'Grand Master', desc: 'Reach mastery 10 with any ranger.', stars: 12, check: (c) => Object.values(c.p.mastery || {}).some((x) => masteryLevel(x).lv >= 10) },

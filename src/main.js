@@ -28,9 +28,9 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   if (q.has('seed')) { const { RNG } = await import('./game/rng.js'); const r = new RNG(+q.get('seed')); Math.random = () => r.next(); }
   if (q.has('quick')) {
-    const cfg = app.buildBotMatch({ difficulty: q.get('d') || 'ranger' });
+    const cfg = app.buildBotMatch({ difficulty: q.get('d') || 'ranger', arena: q.get('arena') || undefined, size: q.has('size') ? +q.get('size') : undefined });
     cfg.noTips = true;
-    if (q.has('bots')) { cfg.players[0].human = false; cfg.players[0].bot = { difficulty: q.get('d') || 'ranger', personality: 'pusher' }; }
+    if (q.has('bots')) { cfg.players[0].human = false; cfg.players[0].bot = { difficulty: q.get('d') || 'ranger', personality: 'slayer' }; }
     app.startMatch(cfg);
     const m = app.match;
     if (q.has('follow')) m.meId = m.game.rangers[+q.get('follow')].id;

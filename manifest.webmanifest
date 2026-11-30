@@ -1,6 +1,6 @@
 {
-  "name": "TinyMOBA",
-  "short_name": "TinyMOBA",
+  "name": "Tiny Ranger",
+  "short_name": "Tiny Ranger",
   "description": "A possession MOBA: ride the creatures, keep your gun.",
   "start_url": "./index.html",
   "scope": "./",

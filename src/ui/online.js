@@ -4,7 +4,9 @@ import { el, sprite } from './menus.js';
 import { anim } from '../core/assets.js';
 import { sfx } from '../core/audio.js';
 import { RANGERS, RANGER_IDS, STAGES } from '../data/rangers.js';
-import { BotBrain, DIFFICULTY, pickBotLoadout } from '../game/bot.js';
+import { BotBrain, DIFFICULTY, PERSONALITIES, pickBotLoadout, pickBotKit } from '../game/bot.js';
+import { ATTACH_IDS, ELEMENT_IDS, BEHAVIOR_IDS, BODY_IDS, SUMMON_IDS } from '../data/loadout.js';
+import { ARENA_IDS } from '../game/arenas.js';
 import { RNG } from '../game/rng.js';
 import { loadPeer, makeCode, NetHost, NetGuest } from '../net/net.js';
 
@@ -25,7 +27,7 @@ export class OnlineUI {
 
   myInfo() {
     const lo = this.p.loadout;
-    return { name: this.p.name || 'Ranger', ranger: lo.ranger, skin: (this.p.skins || {})[lo.ranger] || 'classic', loadout: [lo.primary, lo.sidearm], squad: lo.squad, lane: lo.lane };
+    return { name: this.p.name || 'Ranger', ranger: lo.ranger, skin: (this.p.skins || {})[lo.ranger] || 'classic', loadout: [lo.primary, lo.secondary], kit: { attach: lo.attach, element: lo.element, behavior: lo.behavior, body: lo.body, summons: lo.summons } };
   }
 
   menu() {
@@ -89,7 +91,7 @@ export class OnlineUI {
       onJoin: (c) => {
         const blue = this.slots.filter((s) => s.team === 'blue').length;
         const red = this.slots.filter((s) => s.team === 'red').length;
-        this.slots.push({ kind: 'guest', team: red < blue ? 'red' : blue < 3 ? 'blue' : 'red', info: c.info, peer: c.conn.peer });
+        this.slots.push({ kind: 'guest', team: red < blue ? 'red' : blue < 4 ? 'blue' : 'red', info: c.info, peer: c.conn.peer });
         sfx('convert');
         this.hostLobby();
       },
@@ -129,7 +131,7 @@ export class OnlineUI {
     const link = `${location.origin}${location.pathname}?join=${this.code}`;
     left.appendChild(btn('SHARE INVITE', '', async () => {
       try {
-        if (navigator.share) await navigator.share({ title: 'TinyMOBA', text: `Join my TinyMOBA game! Code ${this.code}`, url: link });
+        if (navigator.share) await navigator.share({ title: 'Tiny Ranger', text: `Join my Tiny Ranger game! Code ${this.code}`, url: link });
         else { await navigator.clipboard.writeText(link); this.menus.toast('Invite link copied'); }
       } catch (e) { /* cancelled */ }
     }));
@@ -165,7 +167,7 @@ export class OnlineUI {
       col.style.padding = '10px';
       col.appendChild(el('div', 't24', `<span style="color:${team === 'blue' ? '#4fc3ff' : '#ff5a6e'}">${team === 'blue' ? 'BLUE' : 'RED'}</span>`));
       const members = st.slots.filter((s) => s.team === team);
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const m = members[i];
         const row = el('div', 'wslot px-panel');
         if (m) {
@@ -175,7 +177,7 @@ export class OnlineUI {
             row.addEventListener('click', () => {
               const slot = this.slots.find((s) => (s.peer || null) === m.peer && s.kind === m.kind);
               const other = team === 'blue' ? 'red' : 'blue';
-              if (this.slots.filter((s) => s.team === other).length >= 3) { this.menus.toast('That team is full'); return; }
+              if (this.slots.filter((s) => s.team === other).length >= 4) { this.menus.toast('That team is full'); return; }
               slot.team = other; sfx('ui'); this.hostLobby();
             });
           }
@@ -192,26 +194,30 @@ export class OnlineUI {
   hostStart() {
     const rng = new RNG((Math.random() * 1e9) | 0);
     const players = [];
-    const lanes = ['top', 'bot', 'jungle'];
     const used = new Set();
+    const okKit = (k) => {
+      const K = k || {};
+      const pick = (v, list, d) => (list.includes(v) ? v : d);
+      return {
+        attach: (Array.isArray(K.attach) ? K.attach : []).filter((x) => ATTACH_IDS.includes(x)).slice(0, 2),
+        element: pick(K.element, ELEMENT_IDS, 'fire'), behavior: pick(K.behavior, BEHAVIOR_IDS, 'pierce'), body: pick(K.body, BODY_IDS, 'tough'),
+        summons: (Array.isArray(K.summons) ? K.summons : []).filter((x) => SUMMON_IDS.includes(x)).slice(0, 3),
+      };
+    };
     for (const team of ['blue', 'red']) {
       const members = this.slots.filter((s) => s.team === team);
-      const takenLanes = new Set();
       for (const m of members) {
-        let lane = m.info.lane;
-        if (takenLanes.has(lane)) lane = lanes.find((l) => !takenLanes.has(l)) || lane;
-        takenLanes.add(lane);
         used.add(m.info.name);
-        players.push({ slot: players.length, team, human: m.kind === 'host', netPeer: m.peer || null, ranger: m.info.ranger, skin: ['classic', 'frost', 'shadow', 'gold', 'neon'].includes(m.info.skin) ? m.info.skin : 'classic', loadout: m.info.loadout, squad: m.info.squad, lane, name: m.info.name });
+        const lo = Array.isArray(m.info.loadout) ? m.info.loadout.filter((id) => this.app.weapons.byId[id]) : [];
+        players.push({ slot: players.length, team, human: m.kind === 'host', netPeer: m.peer || null, ranger: RANGER_IDS.includes(m.info.ranger) ? m.info.ranger : 'blu', skin: ['classic', 'frost', 'shadow', 'gold', 'neon'].includes(m.info.skin) ? m.info.skin : 'classic', loadout: lo.length === 2 ? lo : [this.app.weapons.starters[2], this.app.weapons.starters[0]], kit: okKit(m.info.kit), name: m.info.name });
       }
-      for (let i = members.length; i < 3; i++) {
-        const lane = lanes.find((l) => !takenLanes.has(l)) || 'top';
-        takenLanes.add(lane);
-        const pers = lane === 'jungle' ? rng.pick(['hunter', 'roamer']) : rng.pick(['pusher', 'poke', 'anchor', 'brawler']);
-        players.push({ slot: players.length, team, name: this.app.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: this.difficulty, personality: pers }, lane, squad: 'basic', loadout: pickBotLoadout({ weapons: this.app.weapons }, pers, rng) });
+      for (let i = members.length; i < 4; i++) {
+        const pers = rng.pick(Object.keys(PERSONALITIES));
+        players.push({ slot: players.length, team, name: this.app.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: this.difficulty, personality: pers }, loadout: pickBotLoadout({ weapons: this.app.weapons }, pers, rng), kit: pickBotKit(pers, rng) });
       }
     }
-    const wire = { seed: (Math.random() * 1e9) | 0, baseBiome: rng.pick(['forest', 'autumn', 'snow', 'jungle']), players };
+    const arena = this.p.settings.arena && this.p.settings.arena !== 'random' ? this.p.settings.arena : rng.pick(ARENA_IDS);
+    const wire = { seed: (Math.random() * 1e9) | 0, arena, scoreLimit: 50, players };
     const match = this.app.startMatch({ ...wire, weapons: this.app.weapons, net: this.net, online: true, noTips: true });
     this.net.start(wire, match.game);
   }

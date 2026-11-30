@@ -9,7 +9,7 @@
 // then traffic goes phone-to-phone.
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PREFIX = 'tinymoba-v1-';
+const PREFIX = 'tinyranger-v1-';
 const SNAP_EVERY = 3; // ticks (30/3 = 10 snapshots/s) plus events every tick batch
 
 let peerLib = null;
@@ -36,7 +36,7 @@ export function makeCode() {
 const R1 = (v) => Math.round(v * 10) / 10;
 
 // ---------------------------------------------------------------- snapshot encoding
-const CREATURE_KEYS = ['kind', 'team', 'role', 'tier', 'r', 'hp', 'maxHp', 'state', 'facing', 'moving', 'rider', 'downT', 'z', 'burrowT', 'shellT', 'frozenT', 'burnT', 'poison', 'wetT', 'chillT', 'shockT', 'hurtT', 'windT', 'skillCd', 'fallT', 'leapT', 'siege', 'converted', 'speed', 'passive', 'fly', 'element', 'hitH', 'invulnT', 'tele', 'pending', 'skillDir', 'breach'];
+const CREATURE_KEYS = ['kind', 'team', 'role', 'tier', 'r', 'hp', 'maxHp', 'state', 'facing', 'moving', 'rider', 'downT', 'z', 'burrowT', 'shellT', 'frozenT', 'burnT', 'poison', 'wetT', 'chillT', 'shockT', 'hurtT', 'windT', 'skillCd', 'fallT', 'leapT', 'siege', 'converted', 'speed', 'passive', 'fly', 'element', 'hitH', 'invulnT', 'tele', 'pending', 'skillDir', 'breach', 'summon', 'owner', 'lifeT'];
 const PROJ_KEYS = ['team', 'vx', 'vy', 'kind', 'strip', 'sprite', 'z', 'age', 'minion', 'big', 'owner', 'ownerUnit'];
 const ZONE_KEYS = ['kind', 'team', 'r', 'life'];
 const ITEM_KEYS = ['kind', 'ready', 'fruit', 'open', 'progress', 'respawn', 'rare', 'room', 'contest', 'team', 'life'];
@@ -67,7 +67,7 @@ export function encodeSnapshot(game, events) {
     else if (e.type === 'tower' || e.type === 'core') ents.push(pick(e, STRUCT_KEYS));
   }
   return {
-    t: 'snap', time: R1(game.time), score: game.score, overtime: game.overtime, shiftWarn: game.shiftWarn, teamBuff: game.teamBuff, dropWarn: game.dropWarn,
+    t: 'snap', time: R1(game.time), score: game.score, overtime: game.overtime, scout: game.scout,
     over: game.over, winner: game.winner, ents, ev: events,
   };
 }
@@ -76,9 +76,7 @@ export function applySnapshot(game, s) {
   game.time = s.time;
   game.score = s.score;
   game.overtime = s.overtime;
-  game.shiftWarn = s.shiftWarn;
-  game.teamBuff = s.teamBuff;
-  game.dropWarn = s.dropWarn || null;
+  game.scout = s.scout || { blue: 0, red: 0 };
   const seen = new Set();
   for (const o of s.ents) {
     seen.add(o.id);
@@ -106,8 +104,7 @@ export function applySnapshot(game, s) {
   game.items = game.items.filter((e) => game.ents.has(e.id));
   for (const ev of s.ev || []) {
     // keep the guest's map in step with the host's
-    if (ev.t === 'shift' && ev.rooms) {
-      for (const r of ev.rooms) game.map.reshapeRoom(game.map.rooms[r.id], r.biome, r.seed);
+    if (false) {
     }
     if (ev.t === 'towerdown') {
       const T = 16;
@@ -157,8 +154,8 @@ export class NetHost {
       const r = this.game.ents.get(c.rangerId);
       if (r) {
         r.human = false; r.netPeer = null;
-        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
-        r.bot = { difficulty: 'veteran', personality: r.lane === 'jungle' ? 'roamer' : 'pusher' };
+        r.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false, summon: null };
+        r.bot = { difficulty: 'veteran', personality: 'slayer' };
         this.handlers.onBotTakeover && this.handlers.onBotTakeover(r);
       }
     }
@@ -177,7 +174,7 @@ export class NetHost {
     if (m.t === 'in') {
       const prev = r.input || {};
       const i = m.i;
-      r.input = { ...i, tap: i.tap || prev.tap, skill: i.skill || prev.skill, swap: i.swap || prev.swap, reload: i.reload || prev.reload, ult: i.ult || prev.ult, eject: i.eject || prev.eject, recall: i.recall || prev.recall, ability: i.ability || prev.ability };
+      r.input = { ...i, tap: i.tap || prev.tap, skill: i.skill || prev.skill, swap: i.swap || prev.swap, reload: i.reload || prev.reload, ult: i.ult || prev.ult, eject: i.eject || prev.eject, recall: i.recall || prev.recall, ability: i.ability || prev.ability, summon: i.summon ? '*' : prev.summon || null };
     }
     if (m.t === 'cmd') r.cmds.push(m.cmd);
   }
@@ -305,9 +302,6 @@ export class NetGuest {
       if (m.rejoin && this.game) {
         // back in: bring our map up to date with any biome shifts / fallen towers we missed
         const map = this.game.map;
-        for (const [id, biome, seed] of m.rooms || []) { const r = map.rooms[id]; if (r.biome !== biome || r.layoutSeed !== seed) map.reshapeRoom(r, biome, seed); }
-        for (const [x, y] of m.dead || []) map.tiles[map.idx(Math.floor(x / 16), Math.floor((y - 8) / 16))] = 1;
-        map.version++;
         this.reconnecting = 0;
         this.handlers.onRejoined && this.handlers.onRejoined();
         return;
@@ -325,14 +319,14 @@ export class NetGuest {
 
   sendInput(i) {
     if (!this.conn || !this.conn.open) return;
-    const edge = i.tap || i.skill || i.swap || i.reload || i.ult || i.eject || i.recall || i.ability;
+    const edge = i.tap || i.skill || i.swap || i.reload || i.ult || i.eject || i.recall || i.ability || i.summon;
     const now = performance.now();
     const sig = [Math.round(i.mx * 20), Math.round(i.my * 20), Math.round(i.ax * 20), Math.round(i.ay * 20), i.fire ? 1 : 0].join();
     // send on change, on any button edge, or as a 4Hz keep-alive
     if (edge || sig !== this.lastSig || now - (this.lastSend || 0) > 250) {
       this.lastSig = sig;
       this.lastSend = now;
-      this.conn.send({ t: 'in', i: { mx: R1(i.mx), my: R1(i.my), ax: R1(i.ax), ay: R1(i.ay), fire: i.fire, tap: i.tap, skill: i.skill, swap: i.swap, reload: i.reload, ult: i.ult, eject: i.eject, recall: i.recall, ability: i.ability } });
+      this.conn.send({ t: 'in', i: { mx: R1(i.mx), my: R1(i.my), ax: R1(i.ax), ay: R1(i.ay), fire: i.fire, tap: i.tap, skill: i.skill, swap: i.swap, reload: i.reload, ult: i.ult, eject: i.eject, recall: i.recall, ability: i.ability, summon: i.summon ? '*' : null } });
     }
   }
 

@@ -6,6 +6,11 @@ import { T, WALL } from './map.js';
 import { moveUnit } from './physics.js';
 
 const TAU = Math.PI * 2;
+// Tiny Ranger pacing: rangers shrug off part of every hit so fights last long enough to outplay
+const RANGER_ARMOR = 0.7;
+// Arena class balance: pull every class's sustained damage toward the same band
+// (heavies were ~4x crossbows), so picks are about range and feel, not raw output.
+const CLASS_BAL = { heavy: 0.55, crossbow: 1.5, launcher: 1.35, harpoon: 1.6, throw: 1.4, sniper: 1.2, shotgun: 1.4, pistol: 1.2, melee: 1, smg: 1.15, rifle: 0.9 };
 
 // ---------------------------------------------------------------- weapon state
 export function newWeapon(def) {
@@ -27,15 +32,16 @@ export function wstats(game, ranger, w) {
   const def = game.weapons.byId[w.def];
   const cls = CLASSES[def.cls];
   const u = w.upgrades;
+  const at = u.attach || [];
   const s = {
     def, cls,
-    dmg: def.dmg * (1 + 0.12 * u.stats.damage) * (w.buff > 0 ? 1.25 : 1),
-    cd: def.cd / (1 + 0.1 * u.stats.rate) / (w.frenzy > 0 ? 1.3 : 1) / (ranger && ranger.overT > 0 ? 1.2 : 1),
-    range: def.range * (1 + 0.12 * u.stats.range),
-    mag: def.mag ? Math.round(def.mag * (u.handling === 'extmag' ? 1.5 : 1)) : 0,
-    energyMax: u.handling === 'extmag' ? 150 : 100,
-    reload: def.reload * (ranger.ranger === 'yellow' ? 0.85 : 1) * (u.handling === 'autoreload' ? 0.9 : 1),
-    crit: 0.05 + 0.08 * u.stats.critup + (def.trait === 'crit' ? 0.3 : 0),
+    dmg: def.dmg * (CLASS_BAL[def.cls] || 1) * (at.includes('barrel') ? 1.15 : 1) * (w.buff > 0 ? 1.25 : 1),
+    cd: def.cd / (at.includes('trigger') ? 1.12 : 1) / (w.frenzy > 0 ? 1.3 : 1),
+    range: def.range * (at.includes('scope') ? 1.2 : 1),
+    mag: def.mag ? Math.round(def.mag * (at.includes('mag') ? 1.5 : 1)) : 0,
+    energyMax: at.includes('mag') ? 150 : 100,
+    reload: def.reload * (ranger.ranger === 'blu' ? 0.8 : 1) * (at.includes('speedload') ? 0.75 : 1),
+    crit: 0.05 + (at.includes('sight') ? 0.1 : 0) + (def.trait === 'crit' ? 0.3 : 0),
     element: u.element || def.element || null,
     innate: !u.element && !!def.element,
     pierce: def.pierce + (u.behavior === 'pierce' ? 1 : 0) + (def.trait === 'pierce' ? 1 : 0),
@@ -51,10 +57,8 @@ export function wstats(game, ranger, w) {
   return s;
 }
 
-function elementChance(s) {
-  const per = { pistol: 0.35, smg: 0.18, rifle: 0.25, shotgun: 0.14, sniper: 1, heavy: 0.12, melee: 0.6, throw: 1, bow: 0.6, crossbow: 0.5, launcher: 1, harpoon: 1 }[s.def.cls] || 0.3;
-  return Math.min(1, per * (s.innate ? 1.4 : 1));
-}
+// Tiny Ranger: every bullet carries its element's light effect.
+function elementChance() { return 1; }
 
 // ---------------------------------------------------------------- per-tick gun logic
 export function updateGuns(game, r, input, dt) {
@@ -69,7 +73,7 @@ export function updateGuns(game, r, input, dt) {
     const active = i === r.active;
     const s = wstats(game, r, w);
     if (w.reloading > 0) {
-      const rate = active ? 1 : (w.upgrades.handling === 'quickswap' ? 1 : 0.5);
+      const rate = active ? 1 : ((w.upgrades.attach || []).includes('grip') ? 1 : 0.5);
       w.reloading -= dt * rate;
       if (w.reloading <= 0) { w.reloading = 0; w.ammo = s.mag; w.quickdraw = true; if (active) game.emit({ t: 'reloaded', id: r.id }); }
     }
@@ -88,7 +92,7 @@ export function updateGuns(game, r, input, dt) {
   if (input.swap && r.weapons[1] && r.swapT <= 0) {
     r.active ^= 1;
     const nw = r.weapons[r.active];
-    r.swapT = nw.upgrades.handling === 'quickswap' ? 0.02 : 0.3;
+    r.swapT = (nw.upgrades.attach || []).includes('grip') ? 0.02 : 0.3;
     nw.quickdraw = true;
     nw.charge = 0;
     game.emit({ t: 'swap', id: r.id });
@@ -231,6 +235,7 @@ function muzzle(owner) {
 function shoot(game, r, owner, w, s, ax, ay, mul = 1, full = false) {
   const def = s.def;
   const base = Math.atan2(ay, ax);
+  r.lastShotT = game.time;
   game.emit({ t: 'shot', id: r.id, cls: def.cls, x: owner.x, y: owner.y, a: Math.round(base * 100) / 100, el: s.element || null });
   if (def.trait === 'recoil') {
     owner.kbx -= ax * 95; owner.kby -= ay * 95; owner.kbT = Math.max(owner.kbT, 0.05);
@@ -259,7 +264,7 @@ function spawnBullet(game, r, owner, w, s, dx, dy, dmg, mul, ox = 0, oy = 0, ful
     x: m.x + dx * 8 + ox, y: m.y + dy * 8 + oy, vx: dx * s.speed, vy: dy * s.speed,
     dmg, el: s.element, elChance: elementChance(s), kb: s.kb * (mul > 1.5 ? 1.3 : 1),
     life: s.range / s.speed, pierce: s.pierce + (full && cls.charge ? 1 : 0), bounce: s.bounce, homing: s.homing,
-    crit: s.crit, trait: def.trait, strip: def.proj || bulletStrip(def, s.element), stripSize: 16,
+    crit: s.crit, trait: def.trait, strip: def.proj || bulletStrip(def, s.element), stripSize: 16, fin: !!(s.element && w.ammo === 0 && s.mag > 1),
     hit: [], kind: 'bullet', aoe: s.def.aoe || 0, weaponCls: def.cls, big: mul >= 2,
   };
   if (def.proj && !def.proj.includes('/bullets/')) { p.sprite = def.proj; p.strip = null; }
@@ -386,7 +391,7 @@ export function updateProjectiles(game, dt) {
       p.hit.push(u.id);
       if (p.kind === 'rocket') { explodeProj(game, p); p.dead = true; break; }
       const sp = Math.hypot(p.vx, p.vy) || 1;
-      hitUnit(game, u, { dmg: p.dmg, owner: p.owner, team: p.team, el: p.el, elChance: p.elChance, kb: p.kb, dx: p.vx / sp, dy: p.vy / sp, crit: p.crit, trait: p.trait, kind: p.kind });
+      hitUnit(game, u, { dmg: p.dmg, owner: p.owner, team: p.team, el: p.el, elChance: p.elChance, kb: p.kb, dx: p.vx / sp, dy: p.vy / sp, crit: p.crit, trait: p.trait, kind: p.kind, fin: p.fin });
       if (p.kind === 'hook') pullTo(game, u, p);
       if (p.pierce > 0) { p.pierce--; continue; }
       p.dead = true;
@@ -466,7 +471,8 @@ export function hitUnit(game, u, h) {
   if (h.trait === 'mark') u.markT = 3;
   if (h.trait === 'slow') u.slowT = Math.max(u.slowT || 0, 1.5);
   // element
-  if (h.el && game.rng.next() < (h.elChance ?? 1)) dmg = applyElement(game, u, h.el, dmg, h);
+  if (h.el && h.fin) dmg = finisher(game, u, h.el, dmg, h);
+  else if (h.el && game.rng.next() < (h.elChance ?? 1)) dmg = applyElement(game, u, h.el, dmg, h);
   const dealt = damage(game, u, dmg, h.owner, h.team, { crit, kind: h.kind });
   if (h.kb && u.hp > 0) knock(u, h.dx * h.kb, h.dy * h.kb);
   const shooter = game.ents.get(h.owner);
@@ -490,6 +496,48 @@ function chainHit(game, from, h, mul, count) {
   }
 }
 
+// The last bullet of a magazine: each element's big payoff. Hard crowd
+// control (freeze, paralyze) grants a short immunity so it can't chain-lock.
+function finisher(game, u, el, dmg, h) {
+  const ranger = u.type === 'ranger' ? u : null;
+  const cc = !(u.ccImmune > game.time) && !(u.tier === 'boss');
+  if (ranger) ranger.finisherHit = game.time;
+  const shooter = game.ents.get(h.owner);
+  if (el === 'fire') {
+    game.emit({ t: 'finisher', el, x: u.x, y: u.y - 8 });
+    blast(game, u.x, u.y - 2, 26, dmg * 0.6, h.team, h.owner, 'fire', 120);
+    if (u.passive !== 'fireproof') { u.burnT = 4 * (shooter && shooter.ranger === 'red' ? 1.5 : 1); u.burnDps = 9; }
+    return dmg * 1.2;
+  }
+  if (el === 'frost') {
+    if (u.passive === 'frostproof') return dmg;
+    game.emit({ t: 'finisher', el, x: u.x, y: u.y - 8 });
+    if (cc) { u.frozenT = 1.1; u.ccImmune = game.time + 3; game.emit({ t: 'react', x: u.x, y: u.y - 10, txt: 'FROZEN', c: '#bfe9ff' }); }
+    else u.chillT = 2.5;
+    return dmg * 1.1;
+  }
+  if (el === 'electric') {
+    game.emit({ t: 'finisher', el, x: u.x, y: u.y - 8 });
+    if (cc) { u.shockT = 0.8; u.ccImmune = game.time + 3; game.emit({ t: 'react', x: u.x, y: u.y - 10, txt: 'PARALYZED', c: '#ffe23a' }); }
+    chainHit(game, u, { ...h, dmg }, 0.5, u.wetT > 0 ? 4 : 2);
+    return dmg * 1.1;
+  }
+  if (el === 'poison') {
+    game.emit({ t: 'finisher', el, x: u.x, y: u.y - 8 });
+    u.poison = 4; u.poisonT = 5;
+    game.spawn({ type: 'zone', kind: 'poison', team: h.team, owner: h.owner, x: u.x, y: u.y, r: 30, life: 3, tick: 0 });
+    return dmg * 1.1;
+  }
+  if (el === 'water') {
+    game.emit({ t: 'finisher', el, x: u.x, y: u.y - 8 });
+    for (const v of game.units) if (v.team !== h.team && game.targetable(v) && Math.hypot(v.x - u.x, v.y - u.y) < 40) { v.wetT = 5; if (v.burnT > 0) v.burnT = 0; }
+    game.spawn({ type: 'zone', kind: 'water', team: h.team, owner: h.owner, x: u.x, y: u.y, r: 28, life: 4, tick: 0 });
+    knock(u, h.dx * 120, h.dy * 120);
+    return dmg * 1.1;
+  }
+  return applyElement(game, u, el, dmg, h);
+}
+
 function applyElement(game, u, el, dmg, h) {
   const st = u;
   const immuneFire = u.passive === 'fireproof';
@@ -509,29 +557,29 @@ function applyElement(game, u, el, dmg, h) {
       blast(game, u.x, u.y, 30, 20 + stacks * 9, h.team, h.owner, null, 130);
       return dmg;
     }
-    if (!immuneFire) { st.burnT = 3; st.burnDps = 5 + Math.min(10, dmg * 0.15); }
+    if (!immuneFire) { const own = game.ents.get(h.owner); st.burnT = Math.max(st.burnT, 2 * (own && own.ranger === 'red' ? 1.5 : 1)); st.burnDps = Math.max(st.burnDps || 0, 3 + Math.min(6, dmg * 0.1)); }
   } else if (el === 'frost') {
     if (immuneFrost) return dmg;
     if (st.wetT > 0) {
       st.wetT = 0;
-      if (!(u.tier === 'boss' || u.type === 'tower' || u.type === 'core')) {
-        st.frozenT = 1.2;
+      if (!(u.tier === 'boss' || u.ccImmune > game.time)) {
+        st.frozenT = 1.0; st.ccImmune = game.time + 3;
         game.emit({ t: 'react', x: u.x, y: u.y - 10, txt: 'FROZEN', c: '#bfe9ff' });
       }
       return dmg * 1.1;
     }
-    st.chillT = 2.5;
+    st.chillT = Math.max(st.chillT || 0, 1.2);
   } else if (el === 'electric') {
     if (st.wetT > 0) {
       game.emit({ t: 'react', x: u.x, y: u.y - 10, txt: 'ZAP', c: '#ffe23a' });
       chainHit(game, u, { ...h, dmg }, 0.6, 3);
-      st.shockT = 0.35;
+      if (!(u.ccImmune > game.time)) { st.shockT = 0.35; st.ccImmune = game.time + 1.5; }
       return dmg * 1.15;
     }
     if (st.frozenT > 0) { st.frozenT = 0; game.emit({ t: 'react', x: u.x, y: u.y - 10, txt: 'SHATTER', c: '#bfe9ff' }); return dmg * 1.8; }
-    st.shockT = Math.max(st.shockT || 0, 0.12);
+    return dmg * 1.08; // small zap
   } else if (el === 'poison') {
-    st.poison = Math.min(4, (st.poison || 0) + 1);
+    st.poison = Math.min(4, (st.poison || 0) + (game.rng.next() < 0.5 ? 1 : 0));
     st.poisonT = 4;
   } else if (el === 'water') {
     st.wetT = 4;
@@ -540,13 +588,13 @@ function applyElement(game, u, el, dmg, h) {
   return dmg;
 }
 
-export function healUnit(game, u, amt) {
+export function healUnit(game, u, amt, quiet) {
   if (!u || u.hp <= 0) return 0;
   if (u.poison > 0) amt *= 0.6;
   const before = u.hp;
   u.hp = Math.min(u.maxHp, u.hp + amt);
   const d = u.hp - before;
-  if (d > 1) game.emit({ t: 'heal', id: u.id, x: u.x, y: u.y, n: Math.round(d) });
+  if (d > 1 && !quiet) game.emit({ t: 'heal', id: u.id, x: u.x, y: u.y, n: Math.round(d) });
   return d;
 }
 
@@ -567,12 +615,14 @@ export function damage(game, u, amt, ownerId, team, opt = {}) {
     if (u.role === 'jungle' && !u.rider) { u.aggro = ownerId; u.calm = 0; u.lastHurtAt = game.time; }
   }
   if (u.markT > 0) amt *= 1.15;
+  if (u.type === 'ranger' && opt.kind !== 'fall') amt *= RANGER_ARMOR;
   if (u.type === 'tower' || u.type === 'core') amt *= game.overtime ? 2 : game.time > 720 ? 1.3 : 1;
   if (MODS.has('glass')) amt *= 1.4;
   // bodies soak tower hits worse (towers hit bodies 1.5x)
   if (opt.kind === 'tower' && u.type === 'creature' && u.rider) amt *= 1.5;
   amt = Math.max(1, amt);
   u.hp -= amt;
+  if (u.type === 'ranger') u.hurtAt = game.time;
   u.hurtT = 0.12;
   const src = game.ents.get(ownerId);
   // attribution for kills/assists and tower aggro

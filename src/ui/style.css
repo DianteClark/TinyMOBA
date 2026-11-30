@@ -336,3 +336,12 @@ textarea.px-in { font-family: inherit; font-size: 24px; color: var(--ink); backg
 .ach.got { opacity: 1; border-image-source: url('../../gfx/ui/panel_night.png'); }
 .ach.got .t16 { color: var(--gold); }
 .ach-new { animation: popin .4s ease-out both; }
+
+/* Tiny Ranger loadout */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: 16px BoldPixels; padding: 3px 7px; border: 2px solid #4a3d70; background: #2a2145; color: #c8bfe6; cursor: pointer; }
+.chip.sel { border-color: var(--gold); color: var(--gold); background: #3a2d18; }
+.summon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.summon { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; }
+.summon.sel { border-image-source: url('../../gfx/ui/panel_night.png'); outline: 2px solid var(--gold); }
+.row.wrap { flex-wrap: wrap; }

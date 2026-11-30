@@ -1,45 +1,29 @@
-// DOM menus: title, loadout, armory, squads, how-to, settings, results, pause.
+// DOM menus: title, loadout, armory, how-to, settings, results, pause.
 
 import { Assets, anim, frameSize, skinFrame } from '../core/assets.js';
 import { View } from '../core/view.js';
 import { sfx, setSound, playMusic } from '../core/audio.js';
 import { RANGERS, RANGER_IDS, STAGES, ACTIVES, SKINS } from '../data/rangers.js';
 import { CLASSES, TRAITS, RARITY, ELEMENT_INFO, FAMILIES } from '../data/weapons.js';
-import { CREATURES, SQUADS, SKILLS } from '../data/creatures.js';
+import { CREATURES, SKILLS } from '../data/creatures.js';
 import { DIFFICULTY } from '../game/bot.js';
-import { LADDER, MUTATORS, ladderReward } from '../data/ladder.js';
+import { SUMMONS, SUMMON_IDS, ATTACHMENTS, ATTACH_IDS, ELEMENT_PERKS, ELEMENT_IDS, BEHAVIORS, BEHAVIOR_IDS, BODY_PERKS, BODY_IDS, RANGER_PASSIVES } from '../data/loadout.js';
+import { ARENAS } from '../game/arenas.js';
 import { setTeamPalette } from './palette.js';
 import { exportCode, importCode } from '../core/storage.js';
 import { dailies, dailyText, masteryLevel, DAILY_REWARD, DAILY_BONUS, ACHIEVEMENTS } from '../core/progress.js';
 
 // ---------------------------------------------------------------- helpers
 const NEWS = {
-  id: '2.3',
-  title: "WHAT'S NEW",
+  id: 'tr-1',
+  title: 'WELCOME TO TINY RANGER',
   items: [
-    ['Supply Drops.', 'Every few minutes a crate falls into the middle of the map. Stand on it to crack it open: your team gets 150 gold each and you get OVERCHARGED (faster shots and feet for 60s). Enemies on the crate stop the clock.'],
-    ['Achievements.', '25 of them, from First Win to King of the Ladder. Each pays stars. See them on your Profile.'],
-    ['Death cam.', 'When you go down, the camera follows whoever got you.'],
-    ['Late game.', 'In the last 3 minutes towers take extra damage and an open Tiny House starts to crumble, so close games end before overtime.'],
-    ['Skins everywhere.', 'Your skin now shows on your HUD portrait and in the knockout tumble.'],
-    ['Ladder.', 'Climb ten rungs of named rivals, each with a twist (Swarm, Bouncy, Giants, Frenzy, Glass Cannons, Rush, Crabfest). First clears pay stars. Pick LADDER on the loadout screen.'],
-    ['Rush mode.', '8 minute matches. Everyone starts SUPER with 700 gold.'],
-    ['Skins.', 'Frost, Shadow, Gold and Neon skins unlock with ranger mastery.'],
-    ['New maps.', 'Twice as many room layouts, so every match plays differently.'],
-    ['Finales.', 'When a Tiny House falls, the camera swings over and it comes down in slow motion.'],
-    ['Options.', 'Left-handed controls and blue/orange team colours in Settings.'],
-    ['Ranger skills.', 'Every ranger now has a skill on the coloured button: Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.'],
-    ['Matches that end.', 'Respawns grow longer, streaks carry bounties, breached lanes send siege waves, and in overtime the Tiny Houses crumble.'],
-    ['Read the fight.', 'Red zones show where creatures are about to hit, towers flash a laser when they lock on, and enemy shots glow red.'],
-    ['Dailies and mastery.', 'Three daily challenges for stars, mastery for each ranger, match history and highlights. See PROFILE.'],
-    ['Online.', 'Drop out (phone sleeps, bad signal) and you rejoin your own ranger automatically. Ping display and quick chat (the ! button).'],
-    ['Training match.', 'New players get a guided first match. Replay it from GUIDE.'],
-    ['Living rooms.', 'Every biome is dressed with its own plants, ruins, crystals and coral, lit by torches and campfires, with weather drifting through.'],
-    ['Towers hold the lane.', 'Towers now stand on the path, so no route through their room avoids them. Outer, then inner, then the Tiny House.'],
-    ['Captures stick.', 'Minions you convert fight for you until they drop. No more turncoats.'],
-    ['New upgrade machine.', 'Tap an upgrade to read it, then BUY. Your gold ticking up no longer interrupts you.'],
-    ['Feel.', 'Muzzle flashes, shell casings, hit sparks, freeze-frames on big hits, and towers that come down in a heap.'],
-    ['Smoother.', 'Units no longer get wedged on walls, bots path around scenery, and big scenery blocks bullets.'],
+    ['Team Deathmatch.', 'Four arenas, 2v2 up to 4v4. First team to the score limit wins. Respawns are quick.'],
+    ['Summon streaks.', 'Takedowns and assists earn streak points. Hit the marks on the bar and a summon is banked: tap CALL to bring in Pup Packs, a Guard Wolf, a Boar Stampede, a Rex, or ride a Polar Bear. Dying resets the bar, not your banked summons.'],
+    ['Perks.', 'Pick an Element, a Behavior and a Body perk. Every bullet carries a light element effect, and the LAST bullet in your magazine is a finisher: freeze, paralyze, ignite, poison burst or a soaking splash.'],
+    ['Attachments.', 'Two per loadout: Heavy Barrel, Hair Trigger, Long Barrel, Precision Sight, Extended Mag, Speed Loader or Quick Grip.'],
+    ['Team combos.', 'Soak someone and a teammate\'s Shock rounds chain lightning through them. Frost on soaked foes freezes them.'],
+    ['Your progress carries on.', 'Guns, stars, dailies, mastery, skins and achievements are all here, rebuilt for the arena.'],
   ],
 };
 
@@ -138,12 +122,11 @@ export class Menus {
     this.app.startBackground();
     const s = el('div', 'screen title');
     const left = el('div', 'col');
-    left.appendChild(el('div', 'logo', 'TinyMOBA<small>Ride the creatures. Keep your gun.</small>'));
+    left.appendChild(el('div', 'logo', 'Tiny Ranger<small>Streaks summon beasts.</small>'));
     const menu = el('div', 'title-menu');
-    menu.appendChild(button('PLAY VS BOTS', 'gold big', () => (!this.p.tutorialDone && !this.p.stats.matches ? this.app.startTutorial() : this.setup())));
+    menu.appendChild(button('PLAY VS BOTS', 'gold big', () => this.setup()));
     menu.appendChild(button('ONLINE', '', () => this.online()));
     menu.appendChild(button('ARMORY', '', () => this.armory()));
-    menu.appendChild(button('SQUADS', '', () => this.squads()));
     menu.appendChild(button('GUIDE', '', () => this.howto()));
     menu.appendChild(button('SETTINGS', '', () => this.settings()));
     menu.appendChild(button('PROFILE', '', () => this.profile()));
@@ -155,7 +138,7 @@ export class Menus {
     const top = el('div', 'row');
     top.appendChild(sprite(rangerFrames(lo.ranger), 2));
     const info = el('div', 'col grow');
-    info.appendChild(el('div', 't16 clip', `<span style="color:${RANGERS[lo.ranger].color}">${RANGERS[lo.ranger].name}</span> <span class="dim">${lo.lane === 'jungle' ? 'Jungle' : lo.lane === 'top' ? 'Top' : 'Bottom'}</span>`));
+    info.appendChild(el('div', 't16 clip', `<span style="color:${RANGERS[lo.ranger].color}">${RANGERS[lo.ranger].name}</span> <span class="dim">${(lo.summons || []).map((id) => SUMMONS[id] ? SUMMONS[id].name.split(' ').pop() : '').join(' · ')}</span>`));
     const w1 = this.app.weapons.byId[lo.primary];
     info.appendChild(el('div', 't16 dim clip', w1 ? w1.name.split(' ').slice(-1)[0] : ''));
     info.appendChild(this.starBadge());
@@ -219,7 +202,7 @@ export class Menus {
       const row = el('div', 'hist');
       row.appendChild(sprite(rangerFrames(h.r), 1, { box: [22, 22] }));
       row.appendChild(el('div', 't16 ' + (h.won ? 'win' : 'loss'), h.won ? 'WIN' : 'LOSS'));
-      row.appendChild(el('div', 't16 grow', `${h.k}/${h.d}/${h.a} <span class="dim">· ${h.cs} cs · ${Math.floor(h.t / 60)}:${String(h.t % 60).padStart(2, '0')}${h.online ? ' · online' : ''}</span>`));
+      row.appendChild(el('div', 't16 grow', `${h.k}/${h.d}/${h.a} <span class="dim">· ${h.pts || 0} pts · ${h.arena || ''} · ${Math.floor(h.t / 60)}:${String(h.t % 60).padStart(2, '0')}${h.online ? ' · online' : ''}</span>`));
       right.appendChild(row);
     }
     // achievements
@@ -229,7 +212,7 @@ export class Menus {
     for (const a of ACHIEVEMENTS) ag.appendChild(el('div', 'ach px-panel' + (got[a.id] ? ' got' : ''), `<div class="t16">${got[a.id] ? '★ ' : ''}${a.name}</div><div class="t8 dim">${a.desc}</div><div class="t8 gold-t">+${a.stars}★</div>`));
     right.appendChild(ag);
     const st = this.p.stats;
-    right.appendChild(el('div', 't8 dim', `ALL TIME: ${st.wins}W / ${st.matches} · ${st.kills} takedowns · ${st.bodies} rides · best ${st.best || 0} in a match`));
+    right.appendChild(el('div', 't8 dim', `ALL TIME: ${st.wins}W / ${st.matches} · ${st.kills} takedowns · ${st.summons || 0} summons · best ${st.best || 0} in a match`));
     body.appendChild(right);
     s.appendChild(body);
     this.mount(s);
@@ -260,19 +243,17 @@ export class Menus {
   setup() {
     const s = el('div', 'screen');
     const tb = this.topbar('LOADOUT', () => this.title());
-    const mode = this.p.settings.mode || 'classic';
-    const rungI = Math.min(LADDER.length - 1, this.p.ladder || 0);
-    tb.appendChild(button(mode === 'ladder' ? 'FIGHT ▶' : 'START ▶', 'gold', () => this.app.startMatch(this.app.buildModeMatch(mode, rungI))));
+    tb.appendChild(button('START ▶', 'gold', () => this.app.startMatch(this.app.buildBotMatch({}))));
     s.appendChild(tb);
     const grid = el('div', 'setup grow');
-    // left: rangers + lane + difficulty
+    const lo = this.p.loadout;
+    const st = this.p.settings;
+    // left: ranger, skin, match options
     const left = el('div', 'col scroll');
-    left.appendChild(this.segmented([['classic', 'CLASSIC'], ['rush', 'RUSH'], ['ladder', 'LADDER']], mode, (v) => { this.p.settings.mode = v; this.app.save(); sfx('uiselect'); this.setup(); }));
     left.appendChild(el('div', 'section-label', 'RANGER'));
     const rg = el('div', 'ranger-grid');
-    const lo = this.p.loadout;
     const descBox = el('div', 'desc-box px-panel');
-    const showR = (id) => { const A = ACTIVES[id]; descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].name}</span> · <span class="gold-t">${RANGERS[id].passive}</span><br>${RANGERS[id].desc}<br><span style="color:${RANGERS[id].color}">${A.name}</span> <span class="dim">(${A.cd}s)</span> ${A.desc}`; };
+    const showR = (id) => { const A = ACTIVES[id], P = RANGER_PASSIVES[id]; descBox.innerHTML = `<span style="color:${RANGERS[id].color}">${RANGERS[id].name}</span> · <span class="gold-t">${P.name}</span> ${P.desc}<br><span style="color:${RANGERS[id].color}">${A.name}</span> <span class="dim">(${A.cd}s)</span> ${A.desc}`; };
     for (const id of RANGER_IDS) {
       const c = el('div', 'rcard px-panel' + (lo.ranger === id ? ' sel' : ''));
       c.appendChild(sprite(rangerFrames(id), 1.5));
@@ -281,7 +262,6 @@ export class Menus {
     }
     left.appendChild(rg);
     showR(lo.ranger);
-    // skins unlocked by mastery
     const skinRow = el('div', 'skin-row');
     const drawSkins = () => {
       skinRow.innerHTML = '';
@@ -307,51 +287,74 @@ export class Menus {
     rg.addEventListener('click', () => setTimeout(drawSkins, 0));
     left.appendChild(skinRow);
     left.appendChild(descBox);
-    const opts = el('div', 'row');
-    opts.style.marginTop = '4px';
-    opts.appendChild(this.cycler('LANE', [['top', 'TOP'], ['bot', 'BOTTOM'], ['jungle', 'JUNGLE']], () => lo.lane, (v) => { lo.lane = v; this.app.save(); }));
-    opts.appendChild(this.cycler('VS', Object.keys(DIFFICULTY).map((k) => [k, DIFFICULTY[k].name.toUpperCase()]), () => this.p.settings.difficulty, (v) => { this.p.settings.difficulty = v; this.app.save(); }));
+    left.appendChild(el('div', 'section-label', 'MATCH'));
+    const opts = el('div', 'row wrap');
+    opts.appendChild(this.cycler('VS', Object.keys(DIFFICULTY).map((k) => [k, DIFFICULTY[k].name.toUpperCase()]), () => st.difficulty, (v) => { st.difficulty = v; this.app.save(); }));
+    opts.appendChild(this.cycler('SIZE', [[2, '2v2'], [3, '3v3'], [4, '4v4']], () => st.teamSize || 4, (v) => { st.teamSize = v; this.app.save(); }));
     left.appendChild(opts);
+    left.appendChild(this.cycler('ARENA', [['random', 'RANDOM']].concat(ARENAS.map((a) => [a.id, a.name.toUpperCase()])), () => st.arena || 'random', (v) => { st.arena = v; this.app.save(); }));
     grid.appendChild(left);
-    // right: weapons + squad + start
+    // right: guns, attachments, perks, summons
     const right = el('div', 'col scroll');
-    if (mode === 'ladder') {
-      const R = LADDER[rungI];
-      const card = el('div', 'ladder-card px-panel');
-      const top = el('div', 'row');
-      top.appendChild(sprite(rangerFrames(R.ranger, rungI >= 7 ? 2 : rungI >= 4 ? 1 : 0), 2));
-      const info = el('div', 'col grow');
-      info.appendChild(el('div', 't8 dim', `RUNG ${rungI + 1} / ${LADDER.length}${(this.p.ladder || 0) > rungI ? ' · CLEARED' : ''}`));
-      info.appendChild(el('div', 't16', `<span style="color:${RANGERS[R.ranger].color}">${R.rival}</span> <span class="dim">· ${DIFFICULTY[R.diff].name}</span>`));
-      info.appendChild(el('div', 't8 dim', `"${R.line}"`));
-      top.appendChild(info);
-      card.appendChild(top);
-      for (const k of R.mut) card.appendChild(el('div', 't8', `<span class="gold-t">${MUTATORS[k].name.toUpperCase()}</span> ${MUTATORS[k].desc}`));
-      card.appendChild(el('div', 't8 gold-t', (this.p.ladder || 0) > rungI ? 'Replay for fun' : `First clear: +${ladderReward(rungI)}★`));
-      // ladder track
-      const track = el('div', 'ladder-track');
-      for (let i = 0; i < LADDER.length; i++) track.appendChild(el('i', i < (this.p.ladder || 0) ? 'done' : i === rungI ? 'cur' : ''));
-      card.appendChild(track);
-      right.appendChild(card);
-    } else if (mode === 'rush') {
-      right.appendChild(el('div', 'ladder-card px-panel t8', `<span class="gold-t">RUSH</span> 8 minute match. Everyone starts SUPER with 700 gold, waves come faster and towers are weaker.`));
-    }
     right.appendChild(el('div', 'section-label', 'GUNS'));
     right.appendChild(this.weaponSlot('PRIMARY', lo.primary, () => this.armory('primary')));
-    right.appendChild(this.weaponSlot('SIDEARM', lo.sidearm, () => this.armory('sidearm')));
-    right.appendChild(el('div', 'section-label', 'LANE SQUAD'));
-    const sq = SQUADS[lo.squad] || SQUADS.basic;
-    const sqBtn = el('div', 'wslot px-panel');
-    const units = el('div', 'row');
-    units.style.gap = '0';
-    for (const u of sq.units.slice(0, 3)) { const d = CREATURES[u]; units.appendChild(sprite(anim(d.dir, d.idle), 1, { box: [30, 30] })); }
-    sqBtn.appendChild(units);
-    const sqt = el('div', 'col grow'); sqt.style.gap = '2px';
-    sqt.appendChild(el('div', 'wn clip', sq.name));
-    sqt.appendChild(el('div', 'wt clip', lo.lane === 'jungle' ? 'Junglers don\'t send a squad' : sq.weight.toUpperCase()));
-    sqBtn.appendChild(sqt);
-    sqBtn.addEventListener('click', () => { sfx('ui'); this.squads(true); });
-    right.appendChild(sqBtn);
+    right.appendChild(this.weaponSlot('SECONDARY', lo.secondary, () => this.armory('secondary')));
+    const info = el('div', 'desc-box px-panel t8');
+    const say = (html) => { info.innerHTML = html; };
+    const chips = (label, ids, data, isOn, onTap, max) => {
+      right.appendChild(el('div', 'section-label', label));
+      const row = el('div', 'chips');
+      const draw = () => {
+        row.innerHTML = '';
+        for (const id of ids) {
+          const d = data[id];
+          const c = el('div', 'chip' + (isOn(id) ? ' sel' : ''), d.name);
+          c.addEventListener('click', () => { onTap(id); this.app.save(); sfx('uiselect'); draw(); say(`<span class="gold-t">${d.name}</span> ${d.desc || ''}${d.each ? `<br>Every bullet: ${d.each}<br><span class="gold-t">Last bullet:</span> ${d.finisher}` : ''}`); });
+          row.appendChild(c);
+        }
+      };
+      draw();
+      right.appendChild(row);
+    };
+    lo.attach = lo.attach || [];
+    chips('ATTACHMENTS (PICK 2)', ATTACH_IDS, ATTACHMENTS, (id) => lo.attach.includes(id), (id) => {
+      if (lo.attach.includes(id)) lo.attach = lo.attach.filter((x) => x !== id);
+      else { lo.attach.push(id); if (lo.attach.length > 2) lo.attach.shift(); }
+    });
+    chips('ELEMENT PERK', ELEMENT_IDS, ELEMENT_PERKS, (id) => lo.element === id, (id) => { lo.element = id; });
+    chips('BEHAVIOR PERK', BEHAVIOR_IDS, BEHAVIORS, (id) => lo.behavior === id, (id) => { lo.behavior = id; });
+    chips('BODY PERK', BODY_IDS, BODY_PERKS, (id) => lo.body === id, (id) => { lo.body = id; });
+    right.appendChild(info);
+    say(`<span class="gold-t">${ELEMENT_PERKS[lo.element].name}</span> every bullet: ${ELEMENT_PERKS[lo.element].each} <span class="gold-t">Last bullet:</span> ${ELEMENT_PERKS[lo.element].finisher}`);
+    // summons
+    right.appendChild(el('div', 'section-label', 'SUMMONS (PICK 3)'));
+    lo.summons = lo.summons || [];
+    const sg = el('div', 'summon-grid');
+    const drawS = () => {
+      sg.innerHTML = '';
+      const ids = SUMMON_IDS.slice().sort((a, b) => SUMMONS[a].cost - SUMMONS[b].cost);
+      for (const id of ids) {
+        const S = SUMMONS[id], d = CREATURES[S.kind];
+        const on = lo.summons.includes(id);
+        const c = el('div', 'summon px-panel' + (on ? ' sel' : ''));
+        c.appendChild(sprite(anim(d.dir, d.idle), 1, { box: [34, 30], maxScale: 2 }));
+        const t = el('div', 'col grow'); t.style.gap = '1px';
+        t.appendChild(el('div', 't8 clip', S.name));
+        t.appendChild(el('div', 't8 gold-t', `${S.cost} pts`));
+        c.appendChild(t);
+        c.addEventListener('click', () => {
+          sfx('uiselect');
+          if (on) lo.summons = lo.summons.filter((x) => x !== id);
+          else { lo.summons.push(id); if (lo.summons.length > 3) lo.summons.shift(); }
+          this.app.save(); drawS();
+          say(`<span class="gold-t">${S.name}</span> · ${S.cost} streak points<br>${S.desc}`);
+        });
+        sg.appendChild(c);
+      }
+    };
+    drawS();
+    right.appendChild(sg);
+    right.appendChild(el('div', 't8 dim', 'Takedown 100 · assist 50 · summon down 50. Dying resets your streak points; banked summons stay.'));
     grid.appendChild(right);
     s.appendChild(grid);
     this.mount(s);
@@ -411,13 +414,13 @@ export class Menus {
     const grid = el('div', 'wgrid');
     gridWrap.appendChild(grid);
     const detail = el('div', 'detail px-panel scroll');
-    let cls = pickFor === 'sidearm' ? 'pistol' : 'all';
+    let cls = pickFor === 'secondary' ? 'pistol' : 'all';
     let selected = this.p.loadout[pickFor || 'primary'];
     const unlocked = new Set(this.p.unlocked.weapons);
     const render = () => {
       grid.innerHTML = '';
       const list = this.app.weapons.list.filter((w) => cls === 'all' || w.cls === cls)
-        .filter((w) => pickFor !== 'sidearm' || ['pistol', 'smg', 'melee', 'throw'].includes(w.cls))
+        .filter((w) => pickFor !== 'secondary' || ['pistol', 'smg', 'melee', 'throw'].includes(w.cls))
         .sort((a, b) => (unlocked.has(b.id) - unlocked.has(a.id)) || (a.rarity - b.rarity) || a.cls.localeCompare(b.cls));
       for (const w of list) {
         const own = unlocked.has(w.id);
@@ -427,7 +430,7 @@ export class Menus {
         cell.appendChild(el('div', 'nm', w.name.split(' ').slice(-1)[0]));
         if (!own) cell.appendChild(el('div', 'lk', `★${RARITY[w.rarity].cost}`));
         if (w.id === this.p.loadout.primary) cell.appendChild(el('div', 'eq', 'P'));
-        if (w.id === this.p.loadout.sidearm) cell.appendChild(el('div', 'eq', 'S'));
+        if (w.id === this.p.loadout.secondary) cell.appendChild(el('div', 'eq', 'S'));
         cell.addEventListener('click', () => { sfx('ui'); selected = w.id; render(); showDetail(w); });
         grid.appendChild(cell);
       }
@@ -479,9 +482,9 @@ export class Menus {
         acts.appendChild(b);
       } else {
         const side = ['pistol', 'smg', 'melee', 'throw'].includes(w.cls);
-        if (pickFor !== 'sidearm') acts.appendChild(button('EQUIP PRIMARY', 'gold', () => { this.p.loadout.primary = w.id; if (this.p.loadout.sidearm === w.id) this.p.loadout.sidearm = this.app.weapons.starters[0]; this.app.save(); if (pickFor) this.setup(); else { render(); showDetail(w); } }));
-        if (side && pickFor !== 'primary') acts.appendChild(button('EQUIP SIDEARM', '', () => { this.p.loadout.sidearm = w.id; if (this.p.loadout.primary === w.id) this.p.loadout.primary = this.app.weapons.starters[2]; this.app.save(); if (pickFor) this.setup(); else { render(); showDetail(w); } }));
-        if (!side && pickFor === 'sidearm') acts.appendChild(el('div', 't16 dim', 'Sidearms: pistols, SMGs, melee, throwables.'));
+        if (pickFor !== 'secondary') acts.appendChild(button('EQUIP PRIMARY', 'gold', () => { this.p.loadout.primary = w.id; if (this.p.loadout.secondary === w.id) this.p.loadout.secondary = this.app.weapons.starters[0]; this.app.save(); if (pickFor) this.setup(); else { render(); showDetail(w); } }));
+        if (side && pickFor !== 'primary') acts.appendChild(button('EQUIP SECONDARY', '', () => { this.p.loadout.secondary = w.id; if (this.p.loadout.primary === w.id) this.p.loadout.primary = this.app.weapons.starters[2]; this.app.save(); if (pickFor) this.setup(); else { render(); showDetail(w); } }));
+        if (!side && pickFor === 'secondary') acts.appendChild(el('div', 't16 dim', 'Secondaries: pistols, SMGs, melee, throwables.'));
       }
       detail.appendChild(acts);
     };
@@ -501,46 +504,15 @@ export class Menus {
     showDetail(this.app.weapons.byId[selected]);
   }
 
-  // ------------------------------------------------------------ squads
-  squads(fromSetup) {
-    const s = el('div', 'screen solid');
-    s.appendChild(this.topbar('LANE SQUADS', () => (fromSetup ? this.setup() : this.title())));
-    s.appendChild(el('div', 't16 dim', 'Your squad joins every wave in your lane. Every squad costs the same budget: they trade, they don\'t outscale.'));
-    const list = el('div', 'col scroll grow');
-    list.style.marginTop = '8px';
-    for (const [id, sq] of Object.entries(SQUADS)) {
-      const own = this.p.unlocked.squads.includes(id);
-      const row = el('div', 'wslot px-panel' + (this.p.loadout.squad === id ? ' sel' : ''));
-      if (this.p.loadout.squad === id) row.style.borderColor = 'var(--gold)';
-      const units = el('div', 'row'); units.style.gap = '2px'; units.style.minWidth = '170px';
-      for (const u of sq.units) { const d = CREATURES[u]; units.appendChild(sprite(anim(d.dir, d.move), 1, { box: [32, 32] })); }
-      row.appendChild(units);
-      const t = el('div', 'col grow'); t.style.gap = '2px';
-      t.appendChild(el('div', 'wn clip', `${sq.name} <span class="dim">· ${sq.weight}</span>`));
-      t.appendChild(el('div', 'wt', sq.desc));
-      row.appendChild(t);
-      if (own) row.appendChild(button(this.p.loadout.squad === id ? 'EQUIPPED' : 'EQUIP', this.p.loadout.squad === id ? 'small sel' : 'small', () => { this.p.loadout.squad = id; this.app.save(); this.squads(fromSetup); }));
-      else row.appendChild(button(`★${sq.cost}`, this.p.stars >= sq.cost ? 'small gold' : 'small locked', () => {
-        if (this.p.stars < sq.cost) { sfx('error'); this.toast('Win matches to earn ★'); return; }
-        this.p.stars -= sq.cost; this.p.unlocked.squads.push(id); this.app.save(); sfx('buy'); this.squads(fromSetup);
-      }));
-      list.appendChild(row);
-    }
-    s.appendChild(list);
-    this.mount(s);
-  }
-
-  // ------------------------------------------------------------ how to play
   howto(inMatch) {
     const pages = [
       { art: rangerFrames('blu'), title: 'Move & shoot', text: ['Left thumb anywhere on the left half: move.', 'Right stick: drag to aim and fire. Tap it for a quick auto-aimed shot, or hold it still to auto-fire.', 'Snipers only fire when you drag to aim.'] },
-      { art: anim('wood/players/blu', 'walk'), title: 'Your gun is your build', text: ['Every gun has a magazine and a reload. Empty it and you\'re exposed: back off, or SWAP to your sidearm.', 'Spend gold at the upgrade machine in your base (tap SHOP): elements, behaviours, handling and tuning.', 'Hitting SUPER (level 5) lets you upgrade your sidearm too.'] },
-      { art: rangerFrames('purple'), title: 'Your ranger', text: ['Each ranger has a passive and a skill (the coloured button above DODGE): Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.', 'At ULTRA (level 10) you also get an ULT.', 'Red zones on the ground mean a creature is about to hit there. A red laser from a tower means it has locked on to you.'] },
-      { art: anim('forest/enemies/enemy_24', 'enemy_24_run'), title: 'Ride creatures', text: ['Knock out a jungle creature and stand on it to climb on. Its HP becomes your armor; your gun still does the shooting.', 'The big button becomes the creature\'s skill. EXIT hops off.', 'Mid creatures need SUPER, bosses need ULTRA.'] },
-      { art: anim('cave/enemies/enemy_18', 'enemy_18'), title: 'Convert minions', text: ['Knocked-out enemy minions can be converted: stand on one for a second and it joins your wave.', 'Your lane squad marches with every wave in your lane.'] },
-      { art: ['new_tileset/tileset/fire_trap_1'], title: 'Hazards', text: ['Pits and the void are deadly: big knockback can shove anyone over the edge.', 'Lava burns, acid poisons, water slows and soaks. Vents and spikes cycle on a timer.', 'Every few minutes a lane shifts biome and its rooms reshape. Doors flash first.'] },
-      { art: ['forest/weapons/bullets/elettric_bullets/rifle_bullet'], title: 'Elements', text: ['Water soaks → Electric chains, Frost freezes.', 'Poison + Fire explodes. Fire on frozen makes steam.', 'Fruit in the jungle heals or charges your bullets with an element for 15s.'] },
-      { art: anim('tiny_house/tiny_house', 'tiny_house'), title: 'Win', text: ['Destroy the enemy Tiny House. Towers fall in order: outer, then that lane\'s inner (shielded until then), then the house once an inner tower is down.', 'Every route through a tower room passes inside its range. Towers hit minions first, but turn on anyone who attacks a ranger under them.', 'HOME (hold still 3s) takes you back to base.'] },
+      { art: anim('wood/players/blu', 'walk'), title: 'Team Deathmatch', text: ['Two teams, one arena. Every takedown scores a point for your team; first to the limit wins.', 'If time runs out level, it goes to sudden death: next takedown wins.', 'You respawn in a few seconds at the spot furthest from enemies.'] },
+      { art: ['forest/weapons/bullets/elettric_bullets/rifle_bullet'], title: 'Perks and the last bullet', text: ['Your Element perk rides on every bullet: burns, slows, zaps, poison or soak.', 'The LAST bullet in each magazine is a finisher. Fire it at the right moment: freeze, paralyze, ignite, poison burst or splash. Reload early and you lose it.', 'Behavior perk: pierce, wall bounce, homing or split shot.'] },
+      { art: anim('forest/enemies/enemy_23', 'enemy_23_run'), title: 'Summon streaks', text: ['Takedowns (100), assists (50) and downing enemy summons (50) fill your streak bar.', 'Reach a summon\'s mark and it\'s banked. Tap the gold CALL button to bring it in.', 'Dying resets the bar but keeps banked summons. Pick your three on the loadout screen.'] },
+      { art: rangerFrames('purple'), title: 'Your ranger', text: ['Each ranger has a passive and a skill on the coloured button: Firebomb, Riptide, Bloom, Tesla Mine, Blink or Frost Guard.', 'DODGE makes you untouchable for a moment. Health comes back after a few seconds out of the fight.', 'Green bushes heal you.'] },
+      { art: ['new_tileset/tileset/fire_trap_1'], title: 'Hazards', text: ['The arena floats in the void. Knockback can throw anyone over the edge or into a pit.', 'Lava burns, acid poisons, water soaks. Vents and spikes cycle on a timer.', 'Walls stop bullets. Rocks and trees only stop feet.'] },
+      { art: ['forest/weapons/bullets/fire_bullets/rifle_bullet'], title: 'Elements', text: ['Water soaks → Electric chains, Frost freezes.', 'Poison + Fire explodes. Fire on frozen makes steam.', 'Freeze and paralyze can\'t be chained: a target gets a few seconds of immunity.'] },
     ];
     let i = 0;
     const wrap = el('div', 'modal-wrap');
@@ -564,7 +536,6 @@ export class Menus {
       m.appendChild(dots);
       const nav = el('div', 'row');
       nav.appendChild(button('◀', 'small', () => { i = (i + pages.length - 1) % pages.length; draw(); }));
-      if (!inMatch) nav.appendChild(button('TRAINING MATCH', 'small', () => { wrap.remove(); this.app.startTutorial(); }));
       nav.appendChild(el('div', 'grow'));
       nav.appendChild(button(i === pages.length - 1 ? 'GOT IT' : 'NEXT ▶', i === pages.length - 1 ? 'gold small' : 'small', () => {
         if (i === pages.length - 1) { wrap.remove(); if (inMatch) this.app.match && (this.app.match.paused = false); return; }
@@ -636,7 +607,7 @@ export class Menus {
     const wrap = el('div', 'modal-wrap');
     const m = el('div', 'modal px-panel');
     m.appendChild(el('h3', '', 'Restore save'));
-    m.appendChild(el('p', '', 'Paste a TinyMOBA backup code. This replaces your current progress.'));
+    m.appendChild(el('p', '', 'Paste a Tiny Ranger backup code. This replaces your current progress.'));
     const ta = el('textarea', 'px-in');
     m.appendChild(ta);
     const r = el('div', 'row');
@@ -700,7 +671,7 @@ export class Menus {
     const old = this.root.querySelector('.chat-menu');
     if (old) { old.remove(); return; }
     const box = el('div', 'chat-menu px-panel');
-    for (const [k, label] of [['attack', 'ATTACK!'], ['defend', 'DEFEND!'], ['crab', 'GO CRAB!'], ['omw', 'ON MY WAY'], ['help', 'HELP!'], ['nice', 'NICE!']]) {
+    for (const [k, label] of [['attack', 'PUSH!'], ['defend', 'HOLD HERE!'], ['crab', 'SUMMON IN!'], ['omw', 'ON MY WAY'], ['help', 'HELP!'], ['nice', 'NICE!']]) {
       box.appendChild(button(label, 'small', () => { box.remove(); this.app.match && this.app.match.sendChat(k); }));
     }
     this.root.appendChild(box);
@@ -734,10 +705,6 @@ export class Menus {
     head.appendChild(el('div', 't16 dim', `${mins}:${String(secs).padStart(2, '0')} · Blue ${game.score.blue} - ${game.score.red} Red · <span class="gold-t">+${stars} ★</span>`));
     s.appendChild(head);
     const wrap = el('div', 'scroll grow');
-    if (summary && summary.ladder) {
-      const L = summary.ladder;
-      head.appendChild(el('div', 't16 ' + (L.won ? 'gold-t' : 'dim'), L.won ? (L.first ? (L.last ? `LADDER CONQUERED! +${L.reward}★` : `Rung ${L.i + 1} cleared: ${L.rival} is beaten. +${L.reward}★`) : `${L.rival} beaten again.`) : `${L.rival} holds rung ${L.i + 1}. Run it back.`));
-    }
     if (summary && (summary.highlights.length || summary.daily.length || summary.mastery || (summary.ach && summary.ach.length))) {
       const box = el('div', 'res-sum');
       if (summary.highlights.length) {
@@ -758,17 +725,17 @@ export class Menus {
       wrap.appendChild(box);
     }
     const t = el('table', 'table');
-    t.innerHTML = '<tr><th></th><th>RANGER</th><th>LV</th><th>K/D/A</th><th>CS</th><th>BODIES</th><th>DMG</th></tr>';
+    t.innerHTML = '<tr><th></th><th>RANGER</th><th>PTS</th><th>K/D/A</th><th>SUMMONS</th><th>BEST</th><th>DMG</th></tr>';
     for (const team of ['blue', 'red']) {
-      for (const r of game.rangers.filter((x) => x.team === team)) {
+      for (const r of game.rangers.filter((x) => x.team === team).sort((a, b) => b.stats.points - a.stats.points)) {
         const tr = el('tr', r === me ? 'me' : '');
         const sp = el('td'); sp.appendChild(sprite(rangerFrames(r.ranger, r.stage)[0], 1, { box: [24, 24] }));
         tr.appendChild(sp);
         tr.appendChild(el('td', 'nm', `<span style="color:${team === 'blue' ? '#4fc3ff' : '#ff5a6e'}">■</span> ${r === me ? (this.p.name || 'You') : r.name}`));
-        tr.appendChild(el('td', '', r.level));
+        tr.appendChild(el('td', '', r.stats.points));
         tr.appendChild(el('td', '', `${r.stats.kills}/${r.stats.deaths}/${r.stats.assists}`));
-        tr.appendChild(el('td', '', r.stats.cs));
-        tr.appendChild(el('td', '', r.stats.bodies));
+        tr.appendChild(el('td', '', r.stats.summons));
+        tr.appendChild(el('td', '', r.stats.maxStreak));
         tr.appendChild(el('td', '', Math.round(r.stats.dmg)));
         t.appendChild(tr);
       }
@@ -778,8 +745,8 @@ export class Menus {
     const r = el('div', 'row');
     r.style.justifyContent = 'center';
     r.appendChild(button('MENU', '', () => this.title()));
-    const again = summary && summary.ladder ? (summary.ladder.won && !summary.ladder.last ? 'NEXT RUNG' : 'REMATCH') : 'PLAY AGAIN';
-    r.appendChild(button(online ? 'ONLINE' : again, 'gold', () => (online ? this.online() : this.app.startMatch(this.app.buildModeMatch(this.p.settings.mode || 'classic', Math.min(LADDER.length - 1, this.p.ladder || 0))))));
+    r.appendChild(button('LOADOUT', '', () => this.setup()));
+    r.appendChild(button(online ? 'ONLINE' : 'PLAY AGAIN', 'gold', () => (online ? this.online() : this.app.startMatch(this.app.buildBotMatch({})))));
     s.appendChild(r);
     this.mount(s);
   }

@@ -38,7 +38,7 @@ export class Match {
     this.speed = cfg.speed || 1;
     const me = this.me();
     if (me) this.world.follow(0, me, true);
-    this.hud.say('DEFEND YOUR TINY HOUSE', '#ffc83a', 3, 'Destroy the enemy core to win');
+    this.hud.say('TEAM DEATHMATCH', '#ffc83a', 3, `First to ${this.game.scoreLimit} takedowns · ${this.game.map.arena.name}`);
   }
 
   me() { return this.meId ? this.game.ents.get(this.meId) : null; }
@@ -66,7 +66,7 @@ export class Match {
       else {
         // keep edge presses until a sim step consumes them
         const prev = me.input || {};
-        me.input = { ...inp, tap: inp.tap || prev.tap, skill: inp.skill || prev.skill, swap: inp.swap || prev.swap, reload: inp.reload || prev.reload, ult: inp.ult || prev.ult, eject: inp.eject || prev.eject, recall: inp.recall || prev.recall, ability: inp.ability || prev.ability };
+        me.input = { ...inp, tap: inp.tap || prev.tap, skill: inp.skill || prev.skill, swap: inp.swap || prev.swap, reload: inp.reload || prev.reload, ult: inp.ult || prev.ult, eject: inp.eject || prev.eject, recall: inp.recall || prev.recall, ability: inp.ability || prev.ability, summon: inp.summon != null ? inp.summon : prev.summon };
       }
     } else this.app.controls.read();
 
@@ -92,12 +92,8 @@ export class Match {
       this.dangerT -= dt;
       if (this.dangerT <= 0) { this.inDanger = false; if (this.app.match === this && !game.over) playMusic(this.lateMusic ? 'music_late' : 'music_match'); }
     }
-    // a tower just locked on to me
-    if (me && !me.dead) {
-      const lock = game.units.find((t) => t.type === 'tower' && !t.dead && (t.target === me.id || (me.body && t.target === me.body)));
-      if (lock && this.lockId !== lock.id) sfx('lockon');
-      this.lockId = lock ? lock.id : null;
-    }
+    // comeback tracking (for the achievement)
+    if (me) { const d = game.score[me.team === 'blue' ? 'red' : 'blue'] - game.score[me.team]; if (d >= 10) this.comeback = true; }
     this.chatCd = Math.max(0, (this.chatCd || 0) - dt);
     this.ambT = (this.ambT || 0) - dt;
     if (this.ambT <= 0 && me && this.app.match === this) {
@@ -114,7 +110,7 @@ export class Match {
       }
       ambience(game.over ? null : bed, game.over ? 0 : fire);
     }
-    if (!this.lateMusic && game.time > 600) { this.lateMusic = true; if (this.app.match === this) playMusic('music_late'); }
+    if (!this.lateMusic && (game.time > game.matchLen - 90 || Math.max(game.score.blue, game.score.red) >= game.scoreLimit - 5)) { this.lateMusic = true; if (this.app.match === this) playMusic('music_late'); }
     if (this.finale) {
       const F = this.finale;
       F.t += dt;
@@ -140,15 +136,14 @@ export class Match {
     if (this.tutorial && !game.over) { this.tutorial.update(dt); this.tutorial.draw(); }
     if (game.over && !this.ended) {
       this.ended = true;
-      // finale: swing the camera to the fallen Tiny House and let it come apart in slow motion
-      const fallen = game.units.find((u) => u.type === 'core' && u.hp <= 0);
-      if (fallen) {
-        this.finale = { t: 0, x: fallen.x, y: fallen.y - 20, booms: 0 };
-        const meNow = this.me();
-        const won = meNow && game.winner === meNow.team;
-        this.hud.announce = [];
-        this.hud.say(won ? 'VICTORY' : 'DEFEAT', won ? '#8ee23a' : '#ff5a6e', 3, won ? 'Their Tiny House is rubble' : 'Your Tiny House fell');
-      }
+      // finale: slow-mo on the winning takedown, then the results
+      const meNow = this.me();
+      const won = meNow && game.winner === meNow.team;
+      const last = this.lastKill;
+      if (last) this.finale = { t: 0, x: last.x, y: last.y, booms: 99 };
+      this.hud.announce = [];
+      this.hud.say(won ? 'VICTORY' : 'DEFEAT', won ? '#8ee23a' : '#ff5a6e', 3, `${game.score.blue} - ${game.score.red}`);
+      const fallen = !!last;
       setTimeout(() => this.app.onMatchEnd(this), fallen ? 3400 : 2200);
     }
   }
@@ -212,7 +207,7 @@ export class Match {
 
   showChat(id, k) {
     const r = this.game.ents.get(id);
-    const MSG = { attack: 'ATTACK!', defend: 'DEFEND!', crab: 'GO CRAB!', omw: 'ON MY WAY', help: 'HELP!', nice: 'NICE!' };
+    const MSG = { attack: 'PUSH!', defend: 'HOLD HERE!', crab: 'SUMMON IN!', omw: 'ON MY WAY', help: 'HELP!', nice: 'NICE!' };
     const name = r ? (r.id === this.meId ? 'You' : r.name) : 'Someone';
     this.hud.onEvent({ t: 'feed', text: `${name}: ${MSG[k] || k}`, team: r ? r.team : 'none' }, this.game, this.me());
     if (r) this.fx.ring(r.x, r.y, 26, r.team === 'blue' ? '#4fc3ff' : '#ff5a6e', 0.8);
@@ -271,6 +266,7 @@ export class Match {
       case 'level': if (ev.id === myId) sfx('level'); break;
       case 'evolve': if (ev.id === myId) sfx('evolve'); break;
       case 'death':
+        this.lastKill = { x: ev.x, y: ev.y };
         if (ev.id === myId) sfx('death');
         if (ev.by === myId) {
           const now = this.game.time;
@@ -282,7 +278,12 @@ export class Match {
       case 'possess': if (ev.id === myId) sfx('possess'); break;
       case 'active': { const v = ev.id === myId ? 1 : near(ev.x, ev.y) * 0.7; if (v > 0.05) sfx(ev.kind === 'purple' ? 'dodge' : ev.kind === 'grey' ? 'shatter' : ev.kind === 'green' ? 'fruit' : ev.kind === 'yellow' ? 'zap' : ev.kind === 'blu' ? 'skill' : 'lob', { vol: v }); break; }
       case 'tele': if (near(ev.x, ev.y) > 0.25) sfx('skill', { vol: 0.5, rate: 0.7 }); break;
-      case 'breach': sfx('alarm'); break;
+      case 'summonready': if (ev.id === myId) { sfx('evolve'); } break;
+      case 'summon': sfx(ev.id === myId ? 'possess' : 'alarm', { vol: ev.id === myId ? 1 : 0.6 }); break;
+      case 'streak': if (ev.id === myId) sfx('vo', { line: 'multi' }); break;
+      case 'finisher': { const v = near(ev.x, ev.y); if (v > 0.1) sfx(ev.el === 'fire' || ev.el === 'poison' ? 'boom' : ev.el === 'electric' ? 'zap' : 'shatter', { vol: v }); break; }
+      case 'points': if (ev.id === myId && ev.why !== 'kill') sfx('coin', { vol: 0.5 }); break;
+      case 'matchend': break;
       case 'lategame': sfx('alarm'); this.hud.say('LATE GAME', '#ff9a3a', 2.4, 'Towers take extra damage. Push!'); break;
       case 'dropwarn': sfx('alarm'); this.hud.say('SUPPLY DROP INCOMING', '#ffc83a', 2.4, 'Check the map. Fight for it!'); break;
       case 'droplanded': { const v = near(ev.x, ev.y); sfx('boom', { vol: Math.max(0.3, v) }); break; }

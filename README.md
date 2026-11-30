@@ -1,29 +1,26 @@
-# TinyMOBA
+# Tiny Ranger
 
-A possession MOBA for phones, built from the Tiny Rangers art kit.
+A phone-first top-down arena shooter built from the Tiny Rangers art kit. Instead of killstreaks, your streaks **summon beasts**.
 
 **Play it: https://dianteclark.github.io/TinyMOBA/**
 
 On iPhone: open the link in Safari, tap **Share → Add to Home Screen**, then launch it from your home screen for full-screen landscape play. It works offline against bots once loaded.
 
-Knock out any creature, climb on, and fight with its body while your gun stays yours. The map is a set of connected dungeon rooms floating over the void, and lanes reshape into new biomes during the match.
+(The original TinyMOBA lives on the `tinymoba` branch.)
 
 ## What's in it
 
-- **3v3 on a 2-lane room map** with a jungle, a boss room, towers and a Tiny House core per team. Towers stand on the lane so every route through their room is covered, and structures fall in order (outer, then that lane's inner, then the house)
-- **Living rooms**: each biome is dressed from the kit's other tilesets (plants, ruins, crystals, coral, cacti), lit by animated torches and campfires, with weather, lava bubbles, hanging roots and a parallax void
-- **6 rangers** (duplicates allowed), each with a passive; Super at level 5, Ultra at level 10
-- **427 guns** generated from every weapon sprite in the kit: class rhythm, biome family, one signature trait each, plus hand-built oddballs (ramen toss, slingshot, squirt bottle, boomerang, flamethrower, prism rifle, gunblade)
-- **Magazines and reloads as cooldowns**, two weapon slots, and an upgrade machine (element, behavior, handling, tuning)
-- **Riding**: 30+ jungle creatures across 10 biomes, each with a signature skill (charge, slam, leap, burrow, beam...)
-- **Minions you can convert**, plus lane squads you unlock and bring into your lane
-- **Hazards**: void and pits (knockback can throw anyone in), lava, acid, water, spike traps and elemental vents
-- **Elements and reactions**: soak + shock chains, soak + frost freezes, poison + fire explodes, fire on frozen makes steam
-- **Bots** with four difficulties and six personalities (Pusher, Body Hunter, Poke, Brawler, Roamer, Anchor)
-- **Online play** with 5-character invite codes (WebRTC, host-authoritative), bots fill empty seats
-- **Supply Drops**: contested crates land mid-map every few minutes; crack one for team gold and a 60s Overcharge
-- **Achievements**: 25 goals with star rewards, shown on the Profile screen
-- **Progression**: earn stars from matches to unlock guns and squads; save backup codes in Settings
+- **Team Deathmatch** in 2v2, 3v3 or 4v4 on four mirrored arenas (Courtyard, Sunken Ruins, Lava Foundry, Frostbite) floating over the void. First to the score limit wins; level at time goes to sudden death
+- **Summon streaks**: takedowns (100), assists (50) and downing enemy summons (50) fill your streak bar. Pick three summons: Pup Pack, Scout Finch, Goblin Gunline, Guard Wolf, Magma Newts, Boar Stampede, Rex, or a Polar Bear you ride. Dying resets the bar; banked summons stay until you CALL them
+- **Perks**: an Element (fire, frost, shock, poison, soak) on every bullet, plus a **last-bullet finisher** (ignite, freeze, paralyze + chain, poison burst, soaking splash); one Behavior (pierce, wall bounce, homing, split shot); one Body perk (tough, swift, quick mend, summoner, light feet)
+- **Attachments**: two per loadout (heavy barrel, hair trigger, long barrel, precision sight, extended mag, speed loader, quick grip)
+- **427 guns** generated from every weapon sprite in the kit, each with a signature trait
+- **6 rangers**, each with an arena passive and a skill (Firebomb, Riptide, Bloom, Tesla Mine, Blink, Frost Guard)
+- **Elements and reactions**: soak + shock chains, soak + frost freezes, poison + fire explodes; freeze/paralyze give short immunity so nobody gets chain-locked
+- **Hazards**: the void, pits, lava, water, spikes and vents; knockback can throw anyone over the edge
+- **Bots** with four difficulties and five personalities (Rusher, Slayer, Marksman, Anchor, Trickster) that use summons and perks
+- **Online play** with 5-character invite codes (WebRTC, host-authoritative), up to 4v4, bots fill empty seats, rejoin after drop-outs
+- **Progression**: stars unlock guns; dailies, ranger mastery, skins, 25 achievements, match history; backup codes in Settings
 
 ## Credits
 
@@ -38,9 +35,9 @@ Knock out any creature, climb on, and fight with its body while your gun stays y
 |---|---|
 | `index.html`, `src/` | The game (plain ES modules, no build step) |
 | `src/game/` | Simulation: map, physics, combat, creatures, bots |
-| `src/ui/` | Rendering, HUD, menus, shop, online lobby |
+| `src/ui/` | Rendering, HUD, menus, online lobby |
 | `src/net/` | Online play |
-| `src/data/` | Biomes, weapons, creatures, rangers |
+| `src/data/` | Biomes, weapons, creatures, rangers, loadout (summons, perks, attachments) |
 | `gfx/` | Generated sprite atlas, tile sheets, UI pieces, fonts |
 | `audio/` | Kenney sounds and music converted to MP3 (iOS can't play Ogg) |
 | `assets/` | The original Tiny Rangers packs |

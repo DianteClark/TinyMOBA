@@ -6,10 +6,10 @@ import { initAudio, setSound, sfx, playMusic, ambience } from './core/audio.js';
 import { Assets } from './core/assets.js';
 import { buildWeaponCatalog } from './data/weapons.js';
 import { RANGER_IDS, RANGERS } from './data/rangers.js';
-import { LADDER, MUTATORS, ladderReward } from './data/ladder.js';
+import { ARENAS, ARENA_IDS } from './game/arenas.js';
 import { loadProfile, saveProfile } from './core/storage.js';
 import { Match } from './match.js';
-import { pickBotLoadout, PERSONALITIES } from './game/bot.js';
+import { pickBotLoadout, pickBotKit, PERSONALITIES } from './game/bot.js';
 import { RNG } from './game/rng.js';
 import { Menus } from './ui/menus.js';
 import { Shop } from './ui/shop.js';
@@ -126,48 +126,27 @@ export class App {
   buildBotMatch(opts = {}) {
     const rng = new RNG((Math.random() * 1e9) | 0);
     const p = this.profile;
+    const L = p.loadout;
     const diff = opts.difficulty || p.settings.difficulty;
+    const size = opts.size || p.settings.teamSize || 4;
     const players = [];
     const used = new Set([p.name]);
-    const myLane = p.loadout.lane;
-    const lanes = ['top', 'bot', 'jungle'];
-    const otherLanes = lanes.filter((l) => l !== myLane);
-    players.push({ slot: 0, team: 'blue', human: true, skin: (p.skins || {})[p.loadout.ranger] || 'classic', ranger: p.loadout.ranger, loadout: [p.loadout.primary, p.loadout.sidearm], squad: p.loadout.squad, lane: myLane, name: p.name || 'You' });
-    const persForLane = (lane) => lane === 'jungle' ? rng.pick(['hunter', 'roamer', 'brawler']) : rng.pick(['pusher', 'poke', 'anchor', 'brawler']);
-    const allyCount = (opts.size || 3) - 1;
-    for (let i = 0; i < allyCount; i++) {
-      const lane = otherLanes[i % otherLanes.length];
-      const pers = persForLane(lane);
-      players.push({ slot: players.length, team: 'blue', name: this.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: opts.allyDifficulty || diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'pups', 'goblins', 'vikings']) });
-    }
-    for (let i = 0; i < (opts.size || 3); i++) {
-      const lane = lanes[i % 3];
-      const pers = persForLane(lane);
-      players.push({ slot: players.length, team: 'red', name: this.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: diff, personality: pers }, lane, personality: pers, squad: rng.pick(['basic', 'bones', 'finches', 'pumpkin', 'goblins']) });
-    }
-    const seed = (Math.random() * 1e9) | 0;
-    const cfg = { seed, weapons: this.weapons, players, baseBiome: rng.pick(['forest', 'autumn', 'snow', 'jungle']) };
-    // bots pick loadouts that fit their personality
+    players.push({ slot: 0, team: 'blue', human: true, skin: (p.skins || {})[L.ranger] || 'classic', ranger: L.ranger, loadout: [L.primary, L.secondary], kit: { attach: L.attach, element: L.element, behavior: L.behavior, body: L.body, summons: L.summons }, name: p.name || 'You' });
+    const persList = Object.keys(PERSONALITIES);
     const tmp = { weapons: this.weapons };
-    for (const pl of players) if (pl.bot) pl.loadout = pickBotLoadout(tmp, pl.bot.personality, rng);
-    return cfg;
+    const addBot = (team, d) => {
+      const pers = rng.pick(persList);
+      players.push({ slot: players.length, team, name: this.botName(rng, used), ranger: rng.pick(RANGER_IDS), bot: { difficulty: d, personality: pers }, personality: pers, loadout: pickBotLoadout(tmp, pers, rng), kit: pickBotKit(pers, rng) });
+    };
+    for (let i = 0; i < size - 1; i++) addBot('blue', opts.allyDifficulty || diff);
+    for (let i = 0; i < size; i++) addBot('red', diff);
+    let arena = opts.arena || p.settings.arena;
+    if (!arena || arena === 'random') arena = rng.pick(ARENA_IDS);
+    const seed = (Math.random() * 1e9) | 0;
+    return { seed, weapons: this.weapons, players, arena, scoreLimit: size >= 4 ? 50 : size === 3 ? 40 : size === 2 ? 25 : 15 };
   }
 
-  // Mode-aware match builder for the loadout screen.
-  buildModeMatch(mode, rungI = 0) {
-    if (mode === 'rush') { const cfg = this.buildBotMatch({}); cfg.mode = 'rush'; return cfg; }
-    if (mode === 'ladder') {
-      const R = LADDER[rungI];
-      const cfg = this.buildBotMatch({ difficulty: R.diff, allyDifficulty: R.diff === 'ultra' ? 'veteran' : R.diff });
-      cfg.mutators = R.mut.filter((k) => k !== 'none');
-      if (cfg.mutators.includes('rush')) cfg.mode = 'rush';
-      cfg.ladder = rungI;
-      const rival = cfg.players.find((p) => p.team === 'red');
-      if (rival) { rival.name = R.rival; rival.ranger = R.ranger; rival.rival = true; rival.skin = rungI >= 8 ? 'neon' : rungI >= 5 ? 'gold' : rungI >= 2 ? 'shadow' : 'classic'; }
-      return cfg;
-    }
-    return this.buildBotMatch({});
-  }
+  buildModeMatch() { return this.buildBotMatch({}); }
 
   // Keep the screen on during matches (Screen Wake Lock, iOS 16.4+).
   async keepAwake(on) {
@@ -189,11 +168,6 @@ export class App {
     this.match = new Match(this, cfg);
     this.menus.hide();
     if (!this.profile.seenTutorial && !cfg.noTips && !cfg.tutorial) this.menus.showTips();
-    if (cfg.ladder !== undefined) {
-      const R = LADDER[cfg.ladder];
-      const muts = (cfg.mutators || []).map((k) => MUTATORS[k].name).join(' + ') || 'Standard';
-      setTimeout(() => this.match && this.match.hud.say(`RUNG ${cfg.ladder + 1}: ${R.rival.toUpperCase()}`, RANGERS[R.ranger].color, 3, `${muts} · "${R.line}"`), 2600);
-    } else if (cfg.mode === 'rush') setTimeout(() => this.match && this.match.hud.say('RUSH', '#ff8a3a', 2.5, '8 minutes. Go!'), 2600);
     if (cfg.tutorial) { this.profile.seenTutorial = true; this.save(); }
     return this.match;
   }
@@ -212,25 +186,20 @@ export class App {
     const p = this.profile;
     let stars = 0;
     if (me) {
-      stars = (won ? 4 : 2) + Math.min(3, Math.floor(me.stats.kills / 3)) + Math.min(2, Math.floor(me.stats.cs / 25)) + (me.stats.bodies > 0 ? 1 : 0);
+      stars = (won ? 4 : 2) + Math.min(4, Math.floor(me.stats.kills / 4)) + Math.min(2, me.stats.summons);
       if (match.cfg.online) stars += 1;
       p.stars += stars;
       p.stats.matches++;
       if (won) p.stats.wins++;
       p.stats.kills += me.stats.kills;
-      p.stats.bodies += me.stats.bodies;
+      p.stats.deaths += me.stats.deaths;
+      p.stats.summons += me.stats.summons;
     }
     const summary = applyMatch(p, me, won, game, !!match.cfg.online);
-    if (match.cfg.ladder !== undefined) {
-      const i = match.cfg.ladder;
-      const first = won && (p.ladder || 0) <= i;
-      if (first) { p.ladder = i + 1; summary.dailyStars += ladderReward(i); }
-      summary.ladder = { i, won, first, reward: first ? ladderReward(i) : 0, rival: LADDER[i].rival, last: i === LADDER.length - 1 };
-    }
     if (me) {
-      if (won) { p.winsBy = p.winsBy || {}; p.winsBy[me.ranger] = (p.winsBy[me.ranger] || 0) + 1; }
+      if (won) { p.winsBy = p.winsBy || {}; p.winsBy[me.ranger] = (p.winsBy[me.ranger] || 0) + 1; p.winsOn = p.winsOn || {}; p.winsOn[game.map.arena.id] = (p.winsOn[game.map.arena.id] || 0) + 1; }
       const myScore = game.score[me.team], theirScore = game.score[me.team === 'blue' ? 'red' : 'blue'];
-      summary.ach = checkAchievements(p, { st: me.stats, won, game, mode: game.mode, online: !!match.cfg.online, allDaily: summary.allDaily, myScore, theirScore });
+      summary.ach = checkAchievements(p, { st: me.stats, won, game, mode: game.mode, online: !!match.cfg.online, allDaily: summary.allDaily, myScore, theirScore, called: me.called || [], comeback: !!match.comeback });
       for (const x of summary.ach) stars += x.stars;
     }
     if (me) { stars += summary.dailyStars; p.stars += summary.dailyStars; }
@@ -263,8 +232,9 @@ export class App {
     if (this.bgMatch) return;
     const cfg = this.buildBotMatch({ difficulty: 'veteran' });
     cfg.players[0].human = false;
-    cfg.players[0].bot = { difficulty: 'veteran', personality: 'pusher' };
-    cfg.players[0].loadout = pickBotLoadout({ weapons: this.weapons }, 'pusher', new RNG(5));
+    cfg.players[0].bot = { difficulty: 'veteran', personality: 'slayer' };
+    cfg.players[0].loadout = pickBotLoadout({ weapons: this.weapons }, 'slayer', new RNG(5));
+    cfg.players[0].kit = pickBotKit('slayer', new RNG(5));
     this.bgMatch = new Match(this, cfg);
     this.bgMatch.meId = null;
     this.bgMatch.hud.announce = [];
@@ -277,11 +247,9 @@ export class App {
     const origFrame = this.bgMatch.frame.bind(this.bgMatch);
     this.bgMatch.frame = (dt) => {
       t += dt;
-      // slow camera drift between rooms
-      const rooms = g.map.rooms;
-      const idx = Math.floor(t / 9) % rooms.length;
-      const r = rooms[[5, 6, 1, 2, 7, 11, 12][idx % 7]];
-      const focus = { x: (r.x0 + 11) * 16, y: (r.y0 + 7) * 16 };
+      // slow camera drift around the arena
+      const b = g.map.bounds;
+      const focus = { x: (b.x0 + b.x1) / 2 + Math.cos(t * 0.12) * (b.x1 - b.x0) * 0.28, y: (b.y0 + b.y1) / 2 + Math.sin(t * 0.09) * (b.y1 - b.y0) * 0.25 };
       g.rangers[0].human = false;
       this.bgMatch.meId = null;
       const save = this.bgMatch.world.follow.bind(this.bgMatch.world);

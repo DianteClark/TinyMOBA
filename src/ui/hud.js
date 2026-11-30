@@ -5,7 +5,8 @@ import { View } from '../core/view.js';
 import { RANGERS, ACTIVES, STAGES, LEVEL_XP, MAX_LEVEL } from '../data/rangers.js';
 import { CLASSES, ELEMENT_INFO } from '../data/weapons.js';
 import { CREATURES, SKILLS, TIER_INFO } from '../data/creatures.js';
-import { T, GX, GY } from '../game/map.js';
+import { T } from '../game/map.js';
+import { SUMMONS } from '../data/loadout.js';
 import { BIOMES } from '../data/biomes.js';
 import { wstats } from '../game/combat.js';
 import { MATCH_LEN } from '../game/game.js';
@@ -17,6 +18,7 @@ export class HUD {
     this.controls = controls;
     this.announce = [];
     this.feed = [];
+    this.pointPops = [];
     this.time = 0;
   }
 
@@ -29,14 +31,13 @@ export class HUD {
   onEvent(ev, game, me) {
     if (ev.t === 'feed') { this.feed.push({ ...ev, life: 6 }); if (this.feed.length > 4) this.feed.shift(); }
     if (!me) return;
-    if (ev.t === 'evolve' && ev.id === me.id) this.say(ev.stage === 2 ? 'ULTRA FORM' : 'SUPER FORM', '#ffc83a', 2.6, ev.stage === 2 ? 'Ride boss creatures. ULT unlocked.' : 'Ride mid creatures. Sidearm upgrades unlocked.');
     if (ev.t === 'death' && ev.id === me.id) this.say('KNOCKED OUT', '#ff5a6e', 2);
-    if (ev.t === 'possess' && ev.id === me.id) this.say(ev.name.toUpperCase(), '#ffc83a', 1.6, 'Body skill ready');
-    if (ev.t === 'shiftwarn') this.say('BIOME SHIFT', '#ffc83a', 3, `${ev.lane === 'top' ? 'Top' : 'Bottom'} lane reshapes in 10s`);
-    if (ev.t === 'overtime') this.say('OVERTIME', '#ff5a6e', 3, 'Core shields are down');
-    if (ev.t === 'bossup') this.say('VOID CRAB', '#c46cff', 2.6, 'Defeat it for a team buff');
-    if (ev.t === 'bossdown') this.say(ev.team === me.team ? 'VOID CHARGE' : 'ENEMY VOID CHARGE', ev.team === me.team ? '#8ee23a' : '#ff5a6e', 2.6, ev.team === me.team ? '+15% damage for 90s' : '');
-    if (ev.t === 'towerdown') this.say(ev.team === me.team ? 'TOWER LOST' : 'TOWER DOWN', ev.team === me.team ? '#ff5a6e' : '#8ee23a', 2);
+    if (ev.t === 'possess' && ev.id === me.id) this.say(ev.name.toUpperCase(), '#ffc83a', 1.6, 'Ride it! Your skill button is its move');
+    if (ev.t === 'overtime') this.say('SUDDEN DEATH', '#ff5a6e', 3, 'Next takedown wins');
+    if (ev.t === 'summonready' && ev.id === me.id) this.say(`${SUMMONS[ev.summon].name.toUpperCase()} READY`, '#ffc83a', 2.2, 'Tap CALL to summon it');
+    if (ev.t === 'summon' && ev.team !== me.team) this.say(`ENEMY ${SUMMONS[ev.summon].name.toUpperCase()}`, '#ff5a6e', 2);
+    if (ev.t === 'streak' && ev.id === me.id) this.say(ev.n >= 15 ? 'LEGENDARY' : ev.n >= 10 ? 'UNSTOPPABLE' : 'RAMPAGE', '#ffc83a', 2.2, `${ev.n} takedowns in a row`);
+    if (ev.t === 'points' && ev.id === me.id) this.pointPops.push({ n: ev.n, why: ev.why, t: 0 });
   }
 
   draw(game, me, view, dt) {
@@ -54,6 +55,7 @@ export class HUD {
     this.playerPanel(g, game, me, s);
     this.minimap(g, game, me, view, W, s);
     this.drawControls(g, game, me);
+    this.streakMeter(g, game, me, W, H);
     this.weaponPanel(g, game, me);
     this.announcements(g, W, H, dt);
     if (me.dead) this.deathOverlay(g, me, W, H, game);
@@ -99,6 +101,11 @@ export class HUD {
     g.font = '24px BoldPixels';
     g.textAlign = 'center';
     text(g, txt, cx, y + 21, game.overtime ? '#ff5a6e' : '#f4efe6');
+    // progress toward the score limit
+    const lim = game.scoreLimit || 30;
+    g.fillStyle = '#120e20'; g.fillRect(cx - 76, y + 30, 152, 4);
+    g.fillStyle = TEAM_C.blue; g.fillRect(cx - 2 - 72 * Math.min(1, game.score.blue / lim), y + 30, 72 * Math.min(1, game.score.blue / lim), 4);
+    g.fillStyle = TEAM_C.red; g.fillRect(cx + 2, y + 30, 72 * Math.min(1, game.score.red / lim), 4);
     g.textAlign = 'right';
     text(g, String(game.score.blue), cx - 38, y + 21, TEAM_C.blue);
     g.textAlign = 'left';
@@ -135,13 +142,14 @@ export class HUD {
     const sk = me.skin && me.skin !== 'classic' ? skinFrame(face, me.skin) : null;
     if (sk) g.drawImage(sk, x, y - 6, sk.width * 1.5, sk.height * 1.5); else spr(g, face, x + 24 - 24, y + 24 - 30, 1.5);
     g.restore();
-    // level badge
+    // streak badge: current takedown streak, ring = progress to the next summon
     g.font = '24px BoldPixels'; g.textAlign = 'center';
     g.fillStyle = '#1a1020'; g.beginPath(); g.arc(x + 42, y + 42, 10, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#ffc83a'; g.lineWidth = 2;
-    const xpRatio = me.level >= MAX_LEVEL ? 1 : me.xp / LEVEL_XP(me.level);
-    g.beginPath(); g.arc(x + 42, y + 42, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * xpRatio); g.stroke();
-    text(g, String(me.level), x + 42, y + 48, '#ffc83a');
+    const next = (me.kit && me.kit.summons || []).map((id) => SUMMONS[id].cost).filter((c) => c > me.points).sort((a, b) => a - b)[0];
+    const ring = next ? Math.min(1, me.points / next) : 1;
+    g.beginPath(); g.arc(x + 42, y + 42, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ring); g.stroke();
+    text(g, String(me.streak || 0), x + 42, y + 48, '#ffc83a');
     // bars
     const bx = x + 56, bw = 120;
     const body = me.body ? game.ents.get(me.body) : null;
@@ -152,94 +160,94 @@ export class HUD {
     }
     hbar(g, bx, by, bw, body ? 8 : 12, me.hp / me.maxHp, '#8ee23a', body ? '' : `${Math.ceil(me.hp)}`);
     by += body ? 12 : 16;
-    // gold
-    spr(g, 'new_tileset/hud/money_icon', bx, by + 1, 2);
+    // takedowns / deaths
     g.font = '24px BoldPixels'; g.textAlign = 'left';
-    const goldStr = String(Math.floor(me.gold));
-    text(g, goldStr, bx + 23, by + 16, '#ffc83a');
-    const gw = g.measureText(goldStr).width;
+    const goldStr = `${me.stats.kills}/${me.stats.deaths}`;
+    text(g, goldStr, bx, by + 16, '#ffc83a');
+    const gw = g.measureText(goldStr).width - 23;
     // stage name / body name
     g.textAlign = 'left';
     const tag = body ? CREATURES[body.kind].name : (me.stage ? STAGES[me.stage].name + ' ' : '') + me.name;
     fitText(g, tag, bx + 35 + gw, by + 16, Math.max(40, Math.min(150 - gw, View.cssW / 2 - 130 - (bx + 35 + gw))), body ? '#c8d4e8' : info.color, 'left');
-    if (me.overT > 0) { g.font = '16px BoldPixels'; g.textAlign = 'left'; text(g, `OVERCHARGED ${Math.ceil(me.overT)}s`, bx, by + 34, Math.floor(this.time * 4) % 2 ? '#ffc83a' : '#fff3b0', 1); }
+    if (me.rideT > 0 && body) { g.font = '16px BoldPixels'; g.textAlign = 'left'; text(g, `RIDE ${Math.ceil(me.rideT)}s`, bx, by + 34, '#ffc83a', 1); }
   }
 
   minimap(g, game, me, view, W, s) {
-    const cw = 22, ch = 14, gap = 5;
-    const mw = GX * cw + (GX - 1) * gap, mh = GY * ch + (GY - 1) * gap;
+    const m = game.map, B = m.bounds;
+    const mw = 92, mh = Math.round(mw * (B.y1 - B.y0) / (B.x1 - B.x0));
     const x0 = W - Math.max(s.r, 8) - mw - 10, y0 = Math.max(s.t, 6) + 6;
-    panel(g, x0 - 8, y0 - 8, mw + 16, mh + 16);
-    const sc = cw / (22 * T);
-    for (const r of game.map.rooms) {
-      const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
-      g.fillStyle = r.role === 'base' ? (r.team === 'blue' ? '#1f4f6a' : '#6a1f33') : mixHex(BIOMES[r.biome]?.tint || '#3a2e55', '#2a2040', 0.72);
-      if (game.shiftWarn && r.lane === game.shiftWarn.lane && r.role !== 'base' && Math.floor(this.time * 4) % 2) g.fillStyle = '#7a6020';
-      g.fillRect(rx, ry, cw, ch);
+    panel(g, x0 - 6, y0 - 6, mw + 12, mh + 12);
+    // cached terrain
+    if (!this.mmCache || this.mmCache.v !== m.version || this.mmCache.w !== mw) {
+      const c = document.createElement('canvas'); c.width = mw; c.height = mh;
+      const cg = c.getContext('2d');
+      const tw = (B.x1 - B.x0) / T, th = (B.y1 - B.y0) / T;
+      const r0 = m.room0;
+      const floor = mixHex(BIOMES[r0.biome]?.tint || '#3a2e55', '#2a2040', 0.6);
+      for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+        const t = m.get(B.x0 / T + tx, B.y0 / T + ty);
+        cg.fillStyle = t === 2 ? '#120e20' : t === 4 || t === 0 ? '#0a0814' : t === 5 ? '#2c5f8a' : floor;
+        cg.fillRect(Math.floor(tx * mw / tw), Math.floor(ty * mh / th), Math.ceil(mw / tw), Math.ceil(mh / th));
+      }
+      this.mmCache = { v: m.version, w: mw, c };
     }
-    // links
-    g.fillStyle = '#5a4b85';
-    for (const b of game.map.bridges) {
-      const r = game.map.roomAtTile(b.horiz ? b.x0 - 1 : b.x, b.horiz ? b.y : b.y0 - 1);
-      if (!r) continue;
-      const rx = x0 + r.gx * (cw + gap), ry = y0 + r.gy * (ch + gap);
-      if (b.horiz) g.fillRect(rx + cw, ry + ch / 2 - 1, gap, 2); else g.fillRect(rx + cw / 2 - 1, ry + ch, 2, gap);
-    }
+    g.drawImage(this.mmCache.c, x0, y0);
     const dot = (ux, uy, col, size) => {
-      const r = game.map.roomAt(ux, uy);
-      let px, py;
-      if (r) {
-        px = x0 + r.gx * (cw + gap) + ((ux / T - r.x0) / 22) * cw;
-        py = y0 + r.gy * (ch + gap) + ((uy / T - r.y0) / 14) * ch;
-      } else { px = x0 + ux * sc; py = y0 + uy * (ch / (14 * T)); }
+      const px = x0 + ((ux - B.x0) / (B.x1 - B.x0)) * mw, py = y0 + ((uy - B.y0) / (B.y1 - B.y0)) * mh;
       g.fillStyle = col;
       g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
     };
-    // supply drop: blinking crate marker
-    const dropAt = game.dropWarn || game.items.find((it) => it.kind === 'drop' && !it.open);
-    if (dropAt && Math.floor(this.time * 3) % 2) dot(dropAt.x, dropAt.y, '#ffc83a', 5);
-    for (const u of game.units) {
-      if (u.type === 'tower' || u.type === 'core') {
-        const r = game.map.roomAt(u.x, u.y); if (!r) continue;
-        const px = Math.round(x0 + r.gx * (cw + gap) + ((u.x / T - r.x0) / 22) * cw), py = Math.round(y0 + r.gy * (ch + gap) + ((u.y / T - r.y0) / 14) * ch);
-        if (u.dead || u.hp <= 0) { g.fillStyle = 'rgba(200,190,220,0.5)'; g.fillRect(px - 2, py - 2, 1, 1); g.fillRect(px + 1, py - 2, 1, 1); g.fillRect(px - 1, py - 1, 2, 2); g.fillRect(px - 2, py + 1, 1, 1); g.fillRect(px + 1, py + 1, 1, 1); continue; }
-        const sz = u.type === 'core' ? 5 : 4;
-        if (u.shielded) { g.fillStyle = '#bfe9ff'; g.fillRect(px - sz / 2 - 1, py - sz / 2 - 1, sz + 2, sz + 2); }
-        g.fillStyle = '#120e20'; g.fillRect(px - sz / 2, py - sz / 2, sz, sz);
-        g.fillStyle = TEAM_C[u.team]; g.fillRect(px - sz / 2 + 1, py - sz / 2 + 1, sz - 2, sz - 2);
-      } else if (u.type === 'creature' && u.state !== 'downed') {
-        if (u.role === 'jungle' && !u.rider) dot(u.x, u.y, u.tier === 'boss' ? '#c46cff' : '#e8c050', u.tier === 'boss' ? 4 : 2);
-        else if (!u.rider && (u.team === me.team || this.visibleTo(game, me, u))) dot(u.x, u.y, TEAM_C[u.team], 2);
-      }
+    for (const it of game.items) if (it.kind === 'bush' && it.ready) dot(it.x, it.y, '#8ee23a', 2);
+    for (const u of game.creatures) {
+      if (u.state === 'dead' || u.rider) continue;
+      if (u.team === me.team || this.visibleTo(game, me, u)) dot(u.x, u.y, TEAM_C[u.team] || '#e8c050', 2);
     }
     for (const r of game.rangers) {
       if (r.dead) continue;
       if (r.team !== me.team && !this.visibleTo(game, me, r)) continue;
       dot(r.x, r.y, r === me ? '#ffffff' : TEAM_C[r.team], r === me ? 4 : 3);
     }
-    // view box
-    if (view) {
-      const r = game.map.roomAt(me.x, me.y);
-      if (r) {
-        g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1;
-        g.strokeRect(x0 + r.gx * (cw + gap) - 1.5, y0 + r.gy * (ch + gap) - 1.5, cw + 3, ch + 3);
-      }
-    }
+    if (game.scout[me.team] > 0) { g.font = '16px BoldPixels'; g.textAlign = 'center'; text(g, 'SCOUTED', x0 + mw / 2, y0 + mh + 16, '#ffc83a', 1); }
     this.minimapRect = { x: x0 - 5, y: y0 - 5, w: mw + 10, h: mh + 10 };
   }
 
-  // enemies show on the minimap when they're in a room with your team
+  // enemies show on the minimap when scouted, when firing, or when a teammate can see them
   visibleTo(game, me, u) {
-    const room = game.map.roomAt(u.x, u.y);
-    if (!room) return false;
-    if (room.team === me.team && room.role === 'base') return true;
-    for (const a of game.units) {
-      if (a.team !== me.team) continue;
-      if (a.type === 'ranger' && a.dead) continue;
-      if (a.type === 'creature' && a.state === 'downed') continue;
-      if (game.map.roomAt(a.x, a.y) === room) return true;
+    if (game.scout[me.team] > 0) return true;
+    if (u.type === 'ranger' && game.time - (u.lastShotT || -99) < 1.2) return true;
+    for (const a of game.rangers) {
+      if (a.team !== me.team || a.dead) continue;
+      if (Math.hypot(a.x - u.x, a.y - u.y) < 170 && game.map.los(a.x, a.y - 6, u.x, u.y - 6)) return true;
     }
     return false;
+  }
+
+  // streak points toward your three summons, bottom centre above the guns
+  streakMeter(g, game, me, W, H) {
+    if (me.dead || !me.kit) return;
+    const list = me.kit.summons;
+    if (!list.length) return;
+    const bw = 150, bx = W / 2 - bw / 2, by = H - Math.max(View.safe.b, 6) - 74;
+    const max = Math.max(...list.map((id) => SUMMONS[id].cost)) * (me.kit.body === 'summoner' ? 0.85 : 1);
+    g.fillStyle = 'rgba(18,14,32,0.7)'; g.fillRect(bx - 2, by - 2, bw + 4, 8);
+    g.fillStyle = '#ffc83a'; g.fillRect(bx, by, bw * Math.min(1, me.points / max), 4);
+    g.font = '16px BoldPixels'; g.textAlign = 'center';
+    for (const id of list) {
+      const cost = SUMMONS[id].cost * (me.kit.body === 'summoner' ? 0.85 : 1);
+      const px = bx + bw * Math.min(1, cost / max);
+      const got = me.earned.includes(id);
+      g.fillStyle = got ? '#ffc83a' : '#f4efe6'; g.fillRect(Math.round(px) - 1, by - 4, 2, 10);
+    }
+    // point pops
+    for (const p of this.pointPops) p.t += this.dt || 1 / 60;
+    this.pointPops = this.pointPops.filter((p) => p.t < 1.2);
+    let py = by - 10;
+    for (const p of this.pointPops.slice(-3)) {
+      g.globalAlpha = Math.min(1, (1.2 - p.t) * 3);
+      text(g, `+${p.n} ${p.why === 'kill' ? '' : p.why === 'assist' ? 'ASSIST' : p.why === 'summon' ? 'SUMMON DOWN' : 'SUMMON KILL'}`, W / 2, py - p.t * 10, '#ffc83a', 1);
+      py -= 14;
+      g.globalAlpha = 1;
+    }
   }
 
   drawControls(g, game, me) {
@@ -248,21 +256,13 @@ export class HUD {
     if (!L.aim) return;
     const body = me.body ? game.ents.get(me.body) : null;
     // visibility rules
-    c.setVisible('ult', !body && me.stage >= 2 && !me.dead);
-    c.setVisible('eject', !!body && !me.dead);
-    c.setVisible('shop', game.canShop(me));
+    c.setVisible('summon', !me.dead && me.banked && me.banked.length > 0 && !(body && me.banked.every((id) => SUMMONS[id].ai === 'ride')));
+    c.setVisible('eject', !!body && !me.dead && !(me.rideT > 0));
     c.setVisible('skill', !me.dead);
     c.setVisible('ability', !me.dead && !body);
     c.setVisible('swap', !me.dead && !!me.weapons[1]);
     c.setVisible('reload', !me.dead);
-    c.setVisible('recall', !me.dead && !body);
-    if (me.dead) {
-      const b = c.buttons.find((x) => x.id === 'shop');
-      if (b) roundButton(g, View.cssW / 2, View.cssH * 0.55 + 118, b.r, '#ffc83a', 0, 'SHOP', { gold: true });
-      if (b) { b.x = View.cssW / 2; b.y = View.cssH * 0.55 + 118; this.shopMoved = true; }
-      return;
-    }
-    if (this.shopMoved) { this.shopMoved = false; c.relayout(); }
+    if (me.dead) return;
     // move stick
     const mv = c.move;
     if (mv.id !== null) {
@@ -305,22 +305,22 @@ export class HUD {
           lbl = sk ? sk.name.split(' ').pop().toUpperCase() : 'SKILL';
           cd = sk ? Math.max(0, body.skillCd) / sk.cd : 0;
           accent = '#ffc83a';
-        } else { lbl = 'DODGE'; cd = me.dodgeCd / 3.2; }
+        } else { lbl = 'DODGE'; cd = me.dodgeCd / 3; }
       }
-      if (b.id === 'ult') { cd = me.ultCd / 28; accent = RANGERS[me.ranger].color; }
-      if (b.id === 'ability') { const A = ACTIVES[me.ranger]; lbl = A ? A.short : 'SKILL'; cd = A ? me.actCd / (A.cd * (me.stage >= 2 ? 0.85 : 1)) : 0; accent = RANGERS[me.ranger].color; }
+      if (b.id === 'summon') { const id = me.banked[0]; lbl = id ? SUMMONS[id].name.split(' ').pop().toUpperCase() : 'CALL'; accent = '#ffc83a'; sub = me.banked.length > 1 ? `+${me.banked.length - 1}` : ''; }
+      if (b.id === 'ability') { const A = ACTIVES[me.ranger]; lbl = A ? A.short : 'SKILL'; cd = A ? me.actCd / A.cd : 0; accent = RANGERS[me.ranger].color; }
       if (b.id === 'reload') {
         const s = wstats(game, me, w);
         if (s.mag && w.ammo === 0 && w.reloading <= 0) accent = Math.floor(this.time * 4) % 2 ? '#ff5a6e' : '#ffc83a';
         if (w.reloading > 0) cd = w.reloading / (w.reloadTotal || 1);
       }
-      if (b.id === 'shop') accent = '#ffc83a';
-      if (b.id === 'recall' && me.recallT > 0) cd = 1 - me.recallT / 3;
       ready = cd <= 0;
       const pressed = c.held[b.id];
-      const gold = (b.id === 'skill' && body) || b.id === 'shop' || b.id === 'ult';
+      const gold = (b.id === 'skill' && body) || b.id === 'summon';
       const icon = b.id === 'reload' ? 'reload' : b.id === 'swap' ? 'swap' : null;
+      if (b.id === 'summon') { g.globalAlpha = 0.35 + 0.25 * Math.sin(this.time * 6); g.fillStyle = '#ffc83a'; g.beginPath(); g.arc(b.x, b.y, b.r + 5, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
       roundButton(g, b.x, b.y + (pressed ? 2 : 0), b.r, ready ? accent : '#9a8ec0', cd, lbl, { gold: gold && ready, icon });
+      if (sub) { g.font = '16px BoldPixels'; g.textAlign = 'center'; text(g, sub, b.x + b.r * 0.8, b.y - b.r * 0.7, '#ffc83a', 1); }
       if (b.id === 'skill' && !ready) {
         g.font = '24px BoldPixels'; g.textAlign = 'center';
         const secs = body ? Math.max(0, body.skillCd) : me.dodgeCd;
@@ -353,7 +353,10 @@ export class HUD {
       if (s.cls.energy) ammo = w.overheat > 0 ? 'HOT' : `${Math.round((w.energy / s.energyMax) * 100)}%`;
       else if (s.cls.melee) ammo = '∞';
       else ammo = w.reloading > 0 ? '...' : `${w.ammo}/${s.mag}`;
-      text(g, ammo, sx + 36, sy + 34, w.ammo === 0 && !s.cls.energy && !s.cls.melee ? '#ff5a6e' : '#f4efe6');
+      const lastRound = s.element && s.mag > 1 && w.ammo === 1 && w.reloading <= 0;
+      if (lastRound && active) { g.globalAlpha = 0.4 + 0.3 * Math.sin(this.time * 10); g.fillStyle = ELEMENT_INFO[s.element].color || '#ffc83a'; g.fillRect(sx + 2, sy + 2, 68, 38); g.globalAlpha = active ? 1 : 0.6; }
+      text(g, ammo, sx + 36, sy + 34, w.ammo === 0 && !s.cls.energy && !s.cls.melee ? '#ff5a6e' : lastRound ? '#ffffff' : '#f4efe6');
+      if (lastRound && active) { g.font = '16px BoldPixels'; text(g, 'FINISHER', sx + 36, sy - 4, ELEMENT_INFO[s.element].color || '#ffc83a', 1); g.font = '24px BoldPixels'; }
       if (s.element) {
         const f = Assets.frames['new_tileset/hud/elemental_effects_chance'];
         if (f) g.drawImage(Assets.atlas, f[0] + ELEMENT_INFO[s.element].icon * 8, f[1], 8, 8, sx + 60, sy + 3, 8, 8);
@@ -413,7 +416,7 @@ export class HUD {
     g.font = '48px BoldPixels'; g.textAlign = 'center';
     text(g, `RESPAWN IN ${Math.ceil(me.respawnT)}`, W / 2, H * 0.68, '#ffc83a', 3);
     g.font = '24px BoldPixels';
-    text(g, 'Spend gold while you wait', W / 2, H * 0.68 + 26, '#a99cc8');
+    text(g, me.banked && me.banked.length ? `${me.banked.length} summon${me.banked.length > 1 ? 's' : ''} banked` : 'Streak points reset', W / 2, H * 0.68 + 26, '#a99cc8');
   }
 }
 

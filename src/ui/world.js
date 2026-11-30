@@ -10,7 +10,8 @@ import { TOWER_FRAMES, LIQUIDS } from '../data/biomes.js';
 import { CREATURES, TIER_INFO } from '../data/creatures.js';
 import { STAGES, RANGERS } from '../data/rangers.js';
 import { ELEMENT_INFO, CLASSES } from '../data/weapons.js';
-import { T, LIQUID, GATE, TOWER_RANGE } from '../game/map.js';
+import { T, LIQUID, GATE } from '../game/map.js';
+const TOWER_RANGE = 150;
 import { wstats } from '../game/combat.js';
 
 import { TEAM_C } from './palette.js';
@@ -943,13 +944,13 @@ export class WorldView {
   }
 
   nameTag(g, r, x, y) {
-    const lv = String(r.level);
     const c = RANGERS[r.ranger].color;
     g.font = '16px BoldPixels';
     g.textAlign = 'center';
     const isMe = this.me && r.id === this.me.id;
-    const name = isMe ? lv : `${lv} ${r.rival ? '★' : ''}${r.name}`;
-    label(g, name, x, y, isMe ? '#ffc83a' : c);
+    const st = r.streak >= 3 ? ` x${r.streak}` : '';
+    if (isMe) { if (st) label(g, st.trim(), x, y, '#ffc83a'); return; }
+    label(g, `${r.name}${st}`, x, y, r.streak >= 5 ? '#ffc83a' : c);
   }
 
   drawReload(g, r, x, y) {

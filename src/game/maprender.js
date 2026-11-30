@@ -5,7 +5,7 @@ import { BIOMES, LIQUIDS, BRIDGE, DECOR, HANG } from '../data/biomes.js';
 import { Assets, drawTile, drawDeco } from '../core/assets.js';
 import { DECO } from '../data/deco_frames.js';
 import { RNG } from './rng.js';
-import { T, RW, RH, VOID, FLOOR, WALL, RIM, PIT, LIQUID, BRIDGE as BR, GATE } from './map.js';
+import { T, VOID, FLOOR, WALL, RIM, PIT, LIQUID, BRIDGE as BR, GATE } from './map.js';
 
 export class MapRenderer {
   constructor(map) {
@@ -35,6 +35,7 @@ export class MapRenderer {
   drawRoom(r) {
     const g = this.g, m = this.map;
     const b = BIOMES[r.biome];
+    const RW = r.w, RH = r.h;
     g.clearRect(r.x0 * T, r.y0 * T, RW * T, RH * T + T);
     for (let y = 0; y < RH; y++) {
       for (let x = 0; x < RW; x++) {
@@ -73,6 +74,7 @@ export class MapRenderer {
   // Soft contact shadows: floor darkens where it meets walls, props sit in the
   // ground instead of floating on it.
   shadeRoom(r) {
+    const RW = r.w, RH = r.h;
     const g = this.g, m = this.map;
     // broad light/dark patches break up the tiling
     const rng = new RNG((r.layoutSeed ^ 0x13579bdf) >>> 0);
@@ -105,6 +107,7 @@ export class MapRenderer {
 
   // Flat detail scattered in clumps: flowers, tufts, cracks, pebbles, bones...
   decorateRoom(r) {
+    const RW = r.w, RH = r.h;
     const dec = DECOR[r.biome];
     if (!dec) return;
     const g = this.g, m = this.map;
@@ -149,6 +152,7 @@ export class MapRenderer {
   // Islands hang in the void: an earthy underside fading out below each room,
   // with roots/vines dangling from the cliff.
   drawUnderside(r) {
+    const RW = r.w, RH = r.h;
     const g = this.g, m = this.map;
     const b = BIOMES[r.biome];
     const y0 = (r.y0 + RH + 1) * T;
@@ -214,7 +218,8 @@ export class MapRenderer {
     const walls = [];
     for (const r of m.rooms) {
       const b = BIOMES[r.biome];
-      const skip = new Set(r.marks.filter((k) => k.ch === 'X' || k.ch === 'K').map((k) => k.tx + ',' + k.ty));
+      const skip = new Set();
+      const RW = r.w, RH = r.h;
       for (let y = 0; y < RH; y++) {
         for (let x = 0; x < RW; x++) {
           const tx = r.x0 + x, ty = r.y0 + y;

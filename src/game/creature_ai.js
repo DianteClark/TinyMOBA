@@ -14,7 +14,8 @@ export function updateCreature(game, c, dt) {
   c.skillCd -= dt;
   updateSkillState(game, c, dt);
   if (c.fallT > 0 || !canAct(c) || c.skillLock > 0 || c.leapT > 0) return;
-  if (c.role === 'minion') minionAI(game, c, dt);
+  if (c.role === 'summon') summonAI(game, c, dt);
+  else if (c.role === 'minion') minionAI(game, c, dt);
   else jungleAI(game, c, dt);
 }
 
@@ -95,6 +96,108 @@ function minionAI(game, c, dt) {
       }
     } else c.moving = false;
   }
+  separate(game, c, dt);
+}
+
+// ---------------------------------------------------------------- summons
+// Walk toward (x, y) along a nav path, re-planning every so often.
+function travel(game, c, x, y, dt, mul = 1) {
+  c.repath -= dt;
+  if (!c.path || c.repath <= 0 || !c.goal || Math.hypot(c.goal.x - x, c.goal.y - y) > 24) {
+    c.repath = 0.8;
+    c.goal = { x, y };
+    c.path = c.fly ? [{ x, y }] : (game.nav.find(c.x, c.y, x, y, c.team, {}) || [{ x, y }]);
+    c.pathI = 0;
+  }
+  const p = c.path[Math.min(c.pathI, c.path.length - 1)];
+  const d = steer(game, c, p.x, p.y, dt, mul);
+  if (d < 8 && c.pathI < c.path.length - 1) c.pathI++;
+  if (c.blocked > 0.8) { c.path = null; c.blocked = 0; }
+}
+
+function summonTarget(game, c, range, from) {
+  let best = null, bs = Infinity;
+  const o = from || c;
+  for (const u of game.units) {
+    if (u.team === c.team || u.team === 'neutral' || !game.targetable(u)) continue;
+    const d = Math.hypot(u.x - o.x, u.y - o.y);
+    if (d > range) continue;
+    const s = d - (u.type === 'ranger' || u.rider ? 30 : 0);
+    if (s < bs) { bs = s; best = u; }
+  }
+  return best;
+}
+
+function summonAI(game, c, dt) {
+  const def = CREATURES[c.kind];
+  const owner = game.ents.get(c.owner);
+  if (c.ai === 'stampede') {
+    // charge straight across the arena, trampling everything once
+    c.state = 'walk';
+    const blocked = moveUnit(game, c, c.dirX * c.speed * dt, c.dirY * c.speed * dt);
+    c.moving = true; c.facing = c.dirX >= 0 ? 1 : -1;
+    for (const u of game.units) {
+      if (u.team === c.team || !game.targetable(u) || c.hitSet.includes(u.id)) continue;
+      if (Math.hypot(u.x - c.x, u.y - c.y) > c.r + (u.r || 6) + 4) continue;
+      c.hitSet.push(u.id);
+      hitUnit(game, u, { dmg: c.dmg, owner: c.id, team: c.team, kb: 220, dx: c.dirX, dy: c.dirY, kind: 'melee' });
+      game.emit({ t: 'bite', x: u.x, y: u.y - 6 });
+    }
+    if (blocked) { c.lifeT = Math.min(c.lifeT, 0.15); }
+    return;
+  }
+  if (c.ai === 'scout') {
+    // circle the middle of the arena, pecking at whoever is below
+    const b = game.map.bounds;
+    c.orbit += dt * 0.35;
+    const cx = (b.x0 + b.x1) / 2 + Math.cos(c.orbit) * (b.x1 - b.x0) * 0.3;
+    const cy = (b.y0 + b.y1) / 2 + Math.sin(c.orbit) * (b.y1 - b.y0) * 0.3;
+    steer(game, c, cx, cy, dt, 1.4);
+    const t = summonTarget(game, c, 70);
+    if (t && c.atkCd <= 0) { c.atkCd = def.rate * 1.5; attack(game, c, t, def); }
+    return;
+  }
+  // pick a target
+  c.retarget = (c.retarget || 0) - dt;
+  let t = c.target ? game.ents.get(c.target) : null;
+  if (t && t.type === 'ranger' && t.body) t = game.ents.get(t.body);
+  if (t && (!game.targetable(t) || t.team === c.team)) t = null;
+  if (c.retarget <= 0 || !t) {
+    c.retarget = 0.4;
+    if (c.ai === 'guard') t = owner && !owner.dead ? summonTarget(game, c, 90, owner) : summonTarget(game, c, 90);
+    else if (c.ai === 'sentry') t = summonTarget(game, c, def.range + 40);
+    else t = summonTarget(game, c, 2000);
+  }
+  c.target = t ? t.id : null;
+  const range = def.atk === 'ranged' ? def.range : (def.range || 14);
+  if (t) {
+    const d = Math.hypot(t.x - c.x, t.y - c.y) - (t.r || 6) - c.r;
+    c.facing = t.x > c.x ? 1 : -1;
+    // big summons use their signature move
+    if (def.skill && c.skillCd <= 0 && d < 60 && game.rng.next() < dt * 2) {
+      useSkill(game, c, null, { ax: t.x - c.x, ay: t.y - c.y, tx: t.x, ty: t.y });
+      return;
+    }
+    const canSee = d < range + 2 && (def.atk !== 'ranged' || game.map.los(c.x, c.y - 6, t.x, t.y - 6));
+    if (canSee) {
+      c.state = 'attack'; c.moving = false;
+      if (c.atkCd <= 0) {
+        c.atkCd = def.rate || 1;
+        if (def.atk === 'ranged') attack(game, c, t, def);
+        else {
+          const dx = t.x - c.x, dy = t.y - c.y, dd = Math.hypot(dx, dy) || 1;
+          hitUnit(game, t, { dmg: c.dmg, owner: c.id, team: c.team, el: c.element, elChance: 0.6, kb: 60, dx: dx / dd, dy: dy / dd, kind: 'melee' });
+          game.emit({ t: 'bite', x: (c.x + t.x) / 2, y: (c.y + t.y) / 2 - 6 });
+        }
+      }
+    } else if (c.ai !== 'sentry') { c.state = 'walk'; travel(game, c, t.x, t.y, dt, 1.1); }
+    else c.moving = false;
+  } else if (c.ai === 'guard' && owner && !owner.dead) {
+    const d = Math.hypot(owner.x - c.x, owner.y - c.y);
+    if (d > 26) { c.state = 'walk'; travel(game, c, owner.x - owner.facing * 14, owner.y + 6, dt, 1.2); } else { c.moving = false; c.state = 'idle'; }
+  } else if (c.ai === 'sentry') {
+    if (Math.hypot(c.home.x - c.x, c.home.y - c.y) > 8) travel(game, c, c.home.x, c.home.y, dt); else { c.moving = false; c.state = 'idle'; }
+  } else { c.moving = false; c.state = 'idle'; }
   separate(game, c, dt);
 }
 

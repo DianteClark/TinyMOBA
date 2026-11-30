@@ -1,12 +1,12 @@
 // Bot rangers. Two independent dials:
 //   difficulty  - how well they execute (reaction, aim, awareness, timing)
-//   personality - what they want to do (lane focus, jungle, roaming, builds)
+//   personality - how they fight (range, aggression, favourite guns and perks)
 // Bots produce exactly the same input a human does, so nothing is faked.
 
 import { CLASSES } from '../data/weapons.js';
-import { CREATURES, TIER_INFO } from '../data/creatures.js';
+import { SUMMON_IDS, ELEMENT_IDS, BEHAVIOR_IDS, BODY_IDS, ATTACH_IDS } from '../data/loadout.js';
 import { wstats } from './combat.js';
-import { T, TOWER_RANGE } from './map.js';
+import { T } from './map.js';
 import { safeGround } from './physics.js';
 
 export const DIFFICULTY = {
@@ -17,16 +17,15 @@ export const DIFFICULTY = {
 };
 
 export const PERSONALITIES = {
-  pusher: { name: 'Pusher', desc: 'Lives in lane, converts minions, hits towers.', lane: 1, jungle: 0.1, roam: 0.05, aggro: 0.6, keepRange: 0.75, rides: 0.4, classes: ['smg', 'rifle', 'heavy'], build: [['handling', 'extmag'], ['stats', 'rate'], ['element', 'electric'], ['stats', 'damage'], ['behavior', 'pierce'], ['stats', 'rate'], ['stats', 'damage'], ['stats', 'range']] },
-  hunter: { name: 'Body Hunter', desc: 'Clears jungle and rides the biggest beast it can.', lane: 0.2, jungle: 1, roam: 0.3, aggro: 0.7, keepRange: 0.6, rides: 1, classes: ['rifle', 'smg', 'shotgun', 'pistol'], build: [['element', 'poison'], ['stats', 'damage'], ['handling', 'autoreload'], ['behavior', 'homing'], ['stats', 'damage'], ['stats', 'rate'], ['stats', 'critup']] },
-  poke: { name: 'Poke', desc: 'Long range, keeps its distance, punishes mistakes.', lane: 0.9, jungle: 0.1, roam: 0.1, aggro: 0.35, keepRange: 0.95, rides: 0.2, classes: ['sniper', 'bow', 'crossbow', 'rifle'], build: [['stats', 'range'], ['stats', 'critup'], ['behavior', 'pierce'], ['element', 'frost'], ['stats', 'damage'], ['stats', 'critup'], ['handling', 'activereload']] },
-  brawler: { name: 'Brawler', desc: 'Dives in close with shotguns and big bodies.', lane: 0.6, jungle: 0.5, roam: 0.3, aggro: 1, keepRange: 0.35, rides: 0.9, classes: ['shotgun', 'melee', 'smg'], build: [['handling', 'lastshot'], ['element', 'fire'], ['stats', 'damage'], ['behavior', 'spread'], ['stats', 'rate'], ['stats', 'damage']] },
-  roamer: { name: 'Roamer', desc: 'Rotates between lanes looking for picks.', lane: 0.5, jungle: 0.4, roam: 1, aggro: 0.8, keepRange: 0.6, rides: 0.6, classes: ['pistol', 'smg', 'crossbow', 'rifle'], build: [['handling', 'quickswap'], ['element', 'water'], ['stats', 'rate'], ['stats', 'damage'], ['behavior', 'bounce'], ['stats', 'critup']] },
-  anchor: { name: 'Anchor', desc: 'Guards towers and punishes divers.', lane: 0.9, jungle: 0.1, roam: 0, aggro: 0.45, keepRange: 0.7, rides: 0.5, classes: ['heavy', 'launcher', 'throw', 'rifle'], build: [['element', 'frost'], ['behavior', 'bounce'], ['stats', 'damage'], ['handling', 'autoreload'], ['stats', 'rate'], ['stats', 'damage']] },
+  rusher: { name: 'Rusher', desc: 'Sprints at the nearest fight.', aggro: 1, keepRange: 0.45, classes: ['shotgun', 'smg', 'heavy'], element: ['fire', 'electric'], behavior: ['spread', 'pierce'], body: ['swift', 'dodger'] },
+  slayer: { name: 'Slayer', desc: 'Hunts low-health targets and chains takedowns.', aggro: 0.8, keepRange: 0.65, classes: ['rifle', 'smg', 'pistol'], element: ['poison', 'electric', 'fire'], behavior: ['pierce', 'homing'], body: ['tough', 'summoner'] },
+  sniper: { name: 'Marksman', desc: 'Holds long sightlines and picks people off.', aggro: 0.35, keepRange: 0.95, classes: ['sniper', 'bow', 'crossbow', 'rifle'], element: ['frost', 'electric'], behavior: ['pierce', 'bounce'], body: ['medic', 'tough'] },
+  anchor: { name: 'Anchor', desc: 'Plays near teammates and holds the middle.', aggro: 0.5, keepRange: 0.7, classes: ['heavy', 'launcher', 'rifle'], element: ['water', 'frost'], behavior: ['bounce', 'spread'], body: ['tough', 'medic'] },
+  trickster: { name: 'Trickster', desc: 'Flanks around cover and bounces shots off walls.', aggro: 0.7, keepRange: 0.6, classes: ['pistol', 'smg', 'crossbow'], element: ['water', 'poison'], behavior: ['bounce', 'homing'], body: ['dodger', 'swift'] },
 };
 
 export function pickBotLoadout(game, personality, rng) {
-  const p = PERSONALITIES[personality];
+  const p = PERSONALITIES[personality] || PERSONALITIES.slayer;
   const list = game.weapons.list;
   const cls = rng.pick(p.classes);
   const opts = list.filter((w) => w.cls === cls);
@@ -35,12 +34,23 @@ export function pickBotLoadout(game, personality, rng) {
   return [primary, rng.pick(sides).id];
 }
 
+// Full arena kit for a bot: perks, attachments and three summons.
+export function pickBotKit(personality, rng) {
+  const p = PERSONALITIES[personality] || PERSONALITIES.slayer;
+  const att = rng.shuffle(ATTACH_IDS.slice()).slice(0, 2);
+  const tiers = [['pups', 'finch'], ['goblins', 'wolf', 'newts'], ['stampede', 'rex', 'ride']];
+  return {
+    element: rng.pick(p.element), behavior: rng.pick(p.behavior), body: rng.pick(p.body), attach: att,
+    summons: tiers.map((t) => rng.pick(t)),
+  };
+}
+
 export class BotBrain {
   constructor(game, ranger, difficulty, personality) {
     this.game = game;
     this.r = ranger;
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.ranger;
-    this.pers = PERSONALITIES[personality] || PERSONALITIES.pusher;
+    this.pers = PERSONALITIES[personality] || PERSONALITIES.slayer;
     this.difficulty = difficulty;
     this.personality = personality;
     this.goal = null;
@@ -57,19 +67,17 @@ export class BotBrain {
     this.stuck = 0;
     this.lastPos = { x: ranger.x, y: ranger.y };
     this.aimNoise = 0;
-    this.roamLane = ranger.lane === 'jungle' ? (game.rng.next() < 0.5 ? 'top' : 'bot') : ranger.lane;
     this.rng = game.rng;
   }
 
   update(dt) {
     const g = this.game, r = this.r;
     const input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, tap: false, skill: false, swap: false, reload: false, ult: false, eject: false, recall: false, ability: false };
-    if (r.dead) { this.shop(); r.input = input; this.path = null; return; }
+    if (r.dead) { r.input = input; this.path = null; return; }
     const me = g.rangerUnit(r);
     this.think -= dt;
     this.strafeT -= dt;
     if (this.think <= 0) { this.think = this.diff.think * (0.8 + this.rng.next() * 0.4); this.decide(); }
-    if (g.canShop(r)) this.shop();
 
     // combat
     const tgt = this.pickTarget(me);
@@ -78,8 +86,6 @@ export class BotBrain {
     const w = r.weapons[r.active];
     const s = wstats(g, r, w);
     let moveTo = this.goalPoint();
-    // on the crate: hold still and let the channel tick
-    if (this.goal === 'drop' && this.dropAt && Math.hypot(this.dropAt.x - me.x, this.dropAt.y - me.y) < (me.r || 6) + 12) moveTo = null;
     let combat = false;
     if (tgt && this.targetSeen > this.diff.react) {
       combat = true;
@@ -112,7 +118,6 @@ export class BotBrain {
         if (b.skillCd <= 0 && d < 90 && this.rng.next() < this.diff.skill * dt * 3) input.skill = true;
         if (b.hp < b.maxHp * 0.15 && this.rng.next() < dt * this.diff.skill) input.eject = true;
       } else {
-        if (r.stage >= 2 && r.ultCd <= 0 && d < 70 && this.rng.next() < dt * this.diff.skill * 2) input.ult = true;
         // ranger active
         if (r.actCd <= 0 && this.rng.next() < dt * this.diff.skill * 2.5) {
           const hpR = r.hp / r.maxHp;
@@ -142,11 +147,8 @@ export class BotBrain {
       }
     }
 
-    // capture / ride
-    if (!combat || r.hp > r.maxHp * 0.5) {
-      const down = this.captureTarget(me);
-      if (down) moveTo = { x: down.x, y: down.y };
-    }
+    // call in banked summons (sooner in a fight, and always before they'd be wasted)
+    if (r.banked.length && !r.body && this.rng.next() < dt * (combat ? 2 : 0.4) * (0.4 + this.diff.skill)) input.summon = r.banked[0];
 
     // movement along a path
     if (moveTo && !(input.mx || input.my)) {
@@ -155,34 +157,16 @@ export class BotBrain {
     }
     // never wander into hazards/void
     this.hazardCheck(me, input);
-    if (this.goal === 'recall' && !combat && !r.body) {
-      const base = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
-      const far = Math.hypot(r.x - base.spawn.x, r.y - base.spawn.y) > 200;
-      if (far && !g.nearestEnemy(me.x, me.y, 150, r.team, (u) => u.team !== 'neutral')) { input.mx = input.my = 0; if (!r.recallT) input.recall = true; }
-    }
-    if (r.recallT > 0 && !combat) { input.mx = input.my = 0; input.fire = false; }
     r.input = input;
   }
 
-  unsafe(tgt) {
-    // don't chase into an enemy tower's room unless allied minions are tanking
-    const g = this.game;
-    if (this.rng.next() > this.diff.towerSense) return false;
-    if (this.goal === 'siege' && g.rangers.filter((a) => a.team === this.r.team && !a.dead && Math.hypot(a.x - tgt.x, a.y - tgt.y) < 200).length >= 2) return false;
-    const room = g.map.roomAt(tgt.x, tgt.y);
-    if (!room) return false;
-    const tower = g.units.find((u) => u.type === 'tower' && !u.dead && u.room === room.id && u.team !== this.r.team);
-    if (!tower) return false;
-    if (Math.hypot(tgt.x - tower.x, tgt.y - tower.y) > TOWER_RANGE + 10) return false;
-    const tank = g.creatures.some((c) => c.team === this.r.team && c.state === 'walk' && Math.hypot(c.x - tower.x, c.y - tower.y) < TOWER_RANGE);
-    return !tank;
-  }
+  unsafe() { return false; }
 
   pickTarget(me) {
     const g = this.game, r = this.r;
     const w = r.weapons[r.active];
     const s = wstats(g, r, w);
-    const look = Math.max(130, s.range + 30);
+    const look = Math.max(150, s.range + 40);
     let best = null, bs = Infinity;
     for (const u of g.units) {
       if (u.team === r.team || !g.targetable(u)) continue;
@@ -191,22 +175,8 @@ export class BotBrain {
       if (!g.map.los(me.x, me.y - 6, u.x, u.y - 6)) continue;
       let sc = d;
       const isRanger = u.type === 'ranger' || (u.type === 'creature' && u.rider);
-      if (isRanger) sc -= 50 * this.pers.aggro + (1 - u.hp / u.maxHp) * 60 * this.diff.focusLow;
-      if (u.type === 'creature' && !u.rider) {
-        if (u.team === 'neutral') sc += (this.goal === 'jungle' ? -30 : 80);
-        else sc += 10 - (u.hp < 25 ? 30 : 0); // last hits
-      }
-      if (u.type === 'tower' || u.type === 'core') {
-        const tanked = g.creatures.some((c) => c.team === r.team && c.state !== 'downed' && Math.hypot(c.x - u.x, c.y - u.y) < 90);
-        if (u.shielded) continue;
-        // a group push (2+ rangers) or a nearly dead structure is worth diving
-        const group = g.rangers.filter((a) => a.team === r.team && !a.dead && Math.hypot(a.x - u.x, a.y - u.y) < 170).length >= 2;
-        const finish = u.hp / u.maxHp < 0.25;
-        const commit = tanked || (this.goal === 'siege' && (group || finish)) || (u.type === 'core' && (group || g.overtime));
-        sc += commit ? (this.goal === 'siege' ? -60 : 20) : 400;
-        if (!commit && this.rng.next() < this.diff.towerSense) continue;
-      }
-      if (u.team === 'neutral' && u.state === 'idle' && this.goal !== 'jungle') continue; // leave camps alone
+      if (isRanger) sc -= 40 * this.pers.aggro + (1 - u.hp / u.maxHp) * 60 * this.diff.focusLow;
+      else if (u.summon) sc += Math.hypot(u.x - me.x, u.y - me.y) < 40 ? -20 : 30; // swat summons that get close
       if (sc < bs) { bs = sc; best = u; }
     }
     return best;
@@ -223,195 +193,41 @@ export class BotBrain {
     return null;
   }
 
-  captureTarget(me) {
-    const g = this.game, r = this.r;
-    if (this.rng.next() > this.diff.capture) return null;
-    let best = null, bd = 90;
-    for (const c of g.creatures) {
-      if (c.state !== 'downed' || c.converted) continue;
-      const d = Math.hypot(c.x - me.x, c.y - me.y);
-      if (d > bd) continue;
-      if (c.role === 'minion') {
-        if (c.team === r.team || this.pers.lane < 0.5) continue;
-      } else {
-        if (TIER_INFO[c.tier].stage > r.stage) continue;
-        if (this.rng.next() > this.pers.rides) continue;
-        if (r.body) {
-          const cur = g.ents.get(r.body);
-          if (cur && TIER_INFO[CREATURES[cur.kind].tier].stage >= TIER_INFO[c.tier].stage && cur.hp > cur.maxHp * 0.4) continue;
-        }
-      }
-      bd = d; best = c;
-    }
-    return best;
-  }
-
   decide() {
     const g = this.game, r = this.r;
     const u = g.rangerUnit(r);
-    const hpR = r.body ? (u.hp / u.maxHp + r.hp / r.maxHp) / 2 : r.hp / r.maxHp;
-    // stay in when the enemy house is about to fall
-    const finishing = this.goal === 'siege' && this.siege && this.siege.type === 'core' && this.siege.hp / this.siege.maxHp < 0.45 && hpR > 0.15;
-    if (!finishing && (hpR < this.diff.retreat || (this.goal === 'recall' && hpR < 0.9))) { this.goal = 'recall'; return; }
-    if (r.gold > 650 && (hpR < 0.75 || r.gold > 1100) && !g.nearestEnemy(u.x, u.y, 160, r.team, (e) => e.type === 'ranger') && this.rng.next() < this.diff.smartBuy * 0.5) { this.goal = 'recall'; return; }
-    // defend if enemies are in our base or at our inner tower
-    const base = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
-    const invaders = g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && (e.type === 'ranger' || e.type === 'creature') && g.map.roomAt(e.x, e.y) === base);
-    if (invaders) { this.goal = 'defend'; this.defendRoom = base; return; }
-    if (this.pers === PERSONALITIES.anchor) {
-      const hurt = g.units.find((t) => t.type === 'tower' && t.team === r.team && !t.dead && t.hp < t.maxHp && g.units.some((e) => e.team !== r.team && e.team !== 'neutral' && e.type === 'ranger' && g.map.roomAt(e.x, e.y)?.id === t.room));
-      if (hurt) { this.goal = 'defend'; this.defendRoom = g.map.rooms[hurt.room]; return; }
+    const hpR = r.hp / r.maxHp;
+    // patch up at a health bush when hurt and nothing is shooting
+    if (!r.body && hpR < 0.45 + this.diff.retreat * 0.5) {
+      const bush = g.items.filter((it) => it.kind === 'bush' && it.ready).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+      if (bush && Math.hypot(bush.x - u.x, bush.y - u.y) < 260) { this.goal = 'heal'; this.goalAt = { x: bush.x, y: bush.y }; return; }
     }
-    // supply drops are worth a detour (and a fight)
-    const drop = g.items.find((it) => it.kind === 'drop' && !it.open) || (g.dropWarn && g.dropWarn.at - g.time < 8 ? g.dropWarn : null);
-    if (drop && hpR > 0.5) {
-      const d = Math.hypot(drop.x - u.x, drop.y - u.y);
-      const mates = g.rangers.filter((a) => a.team === r.team && !a.dead && a !== r);
-      const closer = mates.filter((a) => Math.hypot(drop.x - a.x, drop.y - a.y) < d).length;
-      if (closer < 2 && d < 900 && (this.goal === 'drop' || this.rng.next() < 0.7)) { this.goal = 'drop'; this.dropAt = { x: drop.x, y: drop.y }; return; }
-    }
-    if (this.goal === 'drop') this.goal = 'lane';
-    // a siege, once chosen, is a commitment (no flip-flopping every think)
-    if (this.goal === 'siege' && g.time < (this.siegeUntil || 0) && hpR > 0.35) {
-      const t = this.siege && g.ents.get(this.siege.id);
-      if (t && !t.dead && t.hp > 0 && !t.shielded) return;
-    }
-    // ...and so is deciding not to: don't re-roll for a few seconds
-    if (this.goal === 'lane' && g.time < (this.laneUntil || 0)) return;
-    // press an advantage: numbers up, late game, or overtime -> group up and siege
-    const usAlive = g.rangers.filter((a) => a.team === r.team && !a.dead).length;
-    const themAlive = g.rangers.filter((a) => a.team !== r.team && !a.dead).length;
-    const lead = usAlive - themAlive;
-    const enemyCoreOpen = g.units.some((u) => u.type === 'core' && u.team !== r.team && !u.shielded && u.hp > 0);
-    if (hpR > 0.45 && (lead >= 2 || g.overtime || (enemyCoreOpen && lead >= 0 && this.rng.next() < 0.8) || (g.time > 600 && this.rng.next() < 0.45) || (lead >= 1 && g.time > 420 && this.rng.next() < 0.5))) {
-      const tgt = this.siegeTarget();
-      if (tgt) { this.goal = 'siege'; this.siege = tgt; this.siegeUntil = g.time + 10 + this.rng.next() * 6; return; }
-    }
-    // junglers drift to the other lane now and then (decided at think time, not every frame)
-    if (r.lane === 'jungle' && this.goal !== 'lane' && this.rng.next() < 0.15) this.roamLane = this.roamLane === 'top' ? 'bot' : 'top';
-    const roll = this.rng.next();
-    const wantsJungle = r.lane === 'jungle' || roll < this.pers.jungle * 0.35;
-    if (wantsJungle && this.jungleTarget()) { this.goal = 'jungle'; return; }
-    if (this.pers.roam > 0.5 && roll < this.pers.roam * 0.25) {
-      // pick the lane where an enemy ranger is lowest
-      let best = null;
-      for (const e of g.rangers) if (e.team !== r.team && !e.dead && (!best || e.hp / e.maxHp < best.hp / best.maxHp)) best = e;
-      if (best) { this.roamLane = best.y < g.map.h * T / 2 ? 'top' : 'bot'; }
-    }
-    if (this.goal !== 'lane') this.laneUntil = g.time + 4 + this.rng.next() * 3;
-    this.goal = 'lane';
-  }
-
-  // The next enemy structure that can actually be damaged, preferring the lane
-  // closest to falling (the whole team picks the same one).
-  siegeTarget() {
-    const g = this.game, r = this.r;
-    const enemy = r.team === 'blue' ? 'red' : 'blue';
-    const open = g.units.filter((u) => (u.type === 'tower' || u.type === 'core') && u.team === enemy && !u.dead && u.hp > 0 && !u.shielded);
-    if (!open.length) return null;
-    const core = open.find((u) => u.type === 'core');
-    if (core) return core;
-    open.sort((a, b) => (a.inner - b.inner) || (a.hp - b.hp) || (a.id - b.id));
-    return open[0];
-  }
-
-  jungleTarget() {
-    const g = this.game, r = this.r;
-    let best = null, bd = Infinity;
-    const u = g.rangerUnit(r);
-    for (const c of g.creatures) {
-      if (c.role !== 'jungle' || c.rider || c.state === 'downed') continue;
-      const room = g.map.roomAt(c.x, c.y);
-      if (!room) continue;
-      if (c.tier === 'boss' && (r.stage < 1 || g.rangers.filter((a) => a.team === r.team && !a.dead).length < 2)) continue;
-      // stay on our side unless it's a hunter
-      if (room.team && room.team !== r.team && this.pers !== PERSONALITIES.hunter) continue;
-      const d = Math.hypot(c.x - u.x, c.y - u.y);
-      if (d < bd) { bd = d; best = c; }
-    }
-    return best;
-  }
-
-  goalPoint() {
-    const g = this.game, r = this.r;
-    const u = g.rangerUnit(r);
-    if (this.goal === 'recall') {
-      const base = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
-      return { x: base.spawn.x, y: base.spawn.y };
-    }
-    if (this.goal === 'defend' && this.defendRoom) {
-      const e = g.units.find((x) => x.team !== r.team && x.team !== 'neutral' && (x.type === 'ranger' || x.type === 'creature') && g.map.roomAt(x.x, x.y) === this.defendRoom);
-      if (e) return { x: e.x, y: e.y };
-      this.goal = 'lane';
-    }
-    if (this.goal === 'drop' && this.dropAt) return { x: this.dropAt.x + ((r.slot || 0) % 3 - 1) * 6, y: this.dropAt.y };
-    if (this.goal === 'siege') {
-      const t = this.siege && g.ents.get(this.siege.id);
-      if (t && !t.dead && t.hp > 0 && !t.shielded) {
-        // gather behind our minions if they're close, otherwise stand at the edge of tower range
-        const home = g.map.rooms.find((b) => b.role === 'base' && b.team === r.team);
-        const hx = home.spawn.x - t.x, hy = home.spawn.y - t.y, hd = Math.hypot(hx, hy) || 1;
-        const tanked = g.creatures.some((c) => c.team === r.team && c.role === 'minion' && c.state !== 'downed' && Math.hypot(c.x - t.x, c.y - t.y) < 120);
-        const group = g.rangers.filter((a) => a.team === r.team && !a.dead && Math.hypot(a.x - t.x, a.y - t.y) < 200).length;
-        const k = tanked || group >= 2 || t.type === 'core' ? 50 : 175;
-        const off = ((r.slot || 0) % 3 - 1) * 14;
-        // walk back from the structure toward home and stop on the last solid ground
-        let best = { x: t.x, y: t.y + 20 };
-        for (let d = 24; d <= k; d += 8) {
-          const x = t.x + (hx / hd) * d - (hy / hd) * off, y = t.y + (hy / hd) * d + (hx / hd) * off;
-          if (!safeGround(g.map, x, y) || g.map.roomAt(x, y)?.id !== t.room) break;
-          best = { x, y };
-        }
-        return best;
+    // otherwise hunt: head for the nearest enemy we know about (we can hear the gunfire)
+    const foes = g.rangers.filter((e) => e.team !== r.team && !e.dead);
+    const near = foes.map((e) => ({ e, d: Math.hypot(e.x - u.x, e.y - u.y) })).sort((a, b) => a.d - b.d);
+    const b = g.map.bounds;
+    if (near.length && (near[0].d < 240 || g.scout[r.team] > 0 || this.rng.next() < 0.15 + this.pers.aggro * 0.25)) {
+      const t = near[0].e;
+      // marksmen hang back on a sightline; anchors stay near a teammate
+      if (this.pers.keepRange > 0.9) this.goalAt = { x: t.x + (u.x > t.x ? 120 : -120), y: t.y + (this.rng.next() - 0.5) * 60 };
+      else this.goalAt = { x: t.x + (this.rng.next() - 0.5) * 40, y: t.y + (this.rng.next() - 0.5) * 30 };
+      if (this.pers.name === 'Anchor') {
+        const mate = g.rangers.find((a) => a.team === r.team && !a.dead && a !== r);
+        if (mate && Math.hypot(mate.x - u.x, mate.y - u.y) > 120) this.goalAt = { x: mate.x, y: mate.y };
       }
-      this.goal = 'lane';
-    }
-    if (this.goal === 'jungle') {
-      const c = this.jungleTarget();
-      if (c) return { x: c.x, y: c.y };
-      this.goal = 'lane';
-    }
-    // lane: stand just behind our frontmost minion (or our frontmost tower)
-    let lane = r.lane === 'jungle' ? this.roamLane : (this.pers.roam > 0.5 ? this.roamLane : r.lane);
-    if (lane !== 'top' && lane !== 'bot') lane = 'top';
-    const path = g.lanePaths[r.team + lane];
-    if (!path) return null;
-    let front = -1, frontUnit = null;
-    for (const c of g.creatures) {
-      if (c.team !== r.team || c.role !== 'minion' || c.state === 'downed' || c.lane !== lane || c.path !== path) continue;
-      if ((c.pathI || 0) > front) { front = c.pathI || 0; frontUnit = c; }
-    }
-    let idx;
-    // our outermost living tower on this lane: never walk back behind it to meet a wave
-    const myTowers = g.units.filter((t) => t.type === 'tower' && t.team === r.team && t.lane === lane && !t.dead);
-    let ti = 2;
-    if (myTowers.length) {
-      const ref = myTowers.reduce((a, b) => (Math.abs(b.x - g.map.w * T / 2) < Math.abs(a.x - g.map.w * T / 2) ? b : a));
-      let bd = Infinity;
-      for (let i = 0; i < path.length; i++) { const d = Math.hypot(path[i].x - ref.x, path[i].y - ref.y); if (d < bd) { bd = d; ti = i; } }
-    }
-    if (frontUnit && front - 1 < ti) frontUnit = null;
-    if (frontUnit) {
-      // stand a little behind the front of our wave, toward home
-      const back = path[Math.max(0, front - 1)];
-      const dx = back.x - frontUnit.x, dy = back.y - frontUnit.y, d = Math.hypot(dx, dy) || 1;
-      const off = ((r.slot || 0) % 3 - 1) * 10;
-      const k = Math.min(d, 26);
-      return { x: frontUnit.x + (dx / d) * k - (dy / d) * off, y: frontUnit.y + (dy / d) * k + (dx / d) * off };
+      this.goal = 'hunt';
     } else {
-      // fall back to our outermost living tower in this lane
-      const towers = g.units.filter((t) => t.type === 'tower' && t.team === r.team && t.lane === lane && !t.dead);
-      let bi = 2, bd = Infinity;
-      const ref = towers.length ? towers.reduce((a, b) => (Math.abs(b.x - g.map.w * T / 2) < Math.abs(a.x - g.map.w * T / 2) ? b : a)) : null;
-      if (ref) for (let i = 0; i < path.length; i++) { const d = Math.hypot(path[i].x - ref.x, path[i].y - ref.y); if (d < bd) { bd = d; bi = i; } }
-      idx = bi;
+      this.goal = 'roam';
+      if (!this.goalAt || Math.hypot(this.goalAt.x - u.x, this.goalAt.y - u.y) < 30 || this.rng.next() < 0.2) {
+        this.goalAt = { x: b.x0 + 32 + this.rng.next() * (b.x1 - b.x0 - 64), y: b.y0 + 32 + this.rng.next() * (b.y1 - b.y0 - 64) };
+      }
     }
-    idx = Math.min(path.length - 1, idx);
-    const p = path[idx];
-    // small personal offset so bots don't stack
-    const off = ((r.slot || 0) % 3 - 1) * 10;
-    return { x: p.x + off, y: p.y + off * 0.5 };
+    // keep goals on solid ground
+    this.goalAt.x = Math.max(b.x0 + 12, Math.min(b.x1 - 12, this.goalAt.x));
+    this.goalAt.y = Math.max(b.y0 + 12, Math.min(b.y1 - 12, this.goalAt.y));
   }
+
+  goalPoint() { return this.goalAt || null; }
 
   follow(me, to, dt) {
     const g = this.game, r = this.r;
@@ -480,36 +296,6 @@ export class BotBrain {
       const sx = -input.my, sy = input.mx;
       if (safeGround(g.map, me.x + sx * ahead, me.y + sy * ahead)) { input.mx = sx; input.my = sy; }
       else if (safeGround(g.map, me.x - sx * ahead, me.y - sy * ahead)) { input.mx = -sx; input.my = -sy; }
-    }
-  }
-
-  shop() {
-    const g = this.game, r = this.r;
-    const build = this.pers.build;
-    let guard = 0;
-    if (this.buildI >= build.length * 2) {
-      // build finished: pour leftover gold into tuning on both guns
-      for (const slot of [0, 1]) {
-        if (slot === 1 && r.stage < 1) continue;
-        const w = r.weapons[slot];
-        for (const opt of ['damage', 'rate', 'critup', 'range']) {
-          const cost = g.upgradeCost(r, 'stats', opt, w);
-          if (w.upgrades.stats[opt] < 3 && r.gold >= cost) g.buy(r, { slot, cat: 'stats', opt });
-        }
-      }
-      return;
-    }
-    while (this.buildI < build.length * 2 && guard++ < 6) {
-      const [cat, opt] = build[this.buildI % build.length];
-      const slot = this.buildI >= build.length && r.stage >= 1 ? 1 : 0;
-      const w = r.weapons[slot];
-      if (cat !== 'stats' && w.upgrades[cat] === opt) { this.buildI++; continue; }
-      if (cat === 'stats' && w.upgrades.stats[opt] >= 3) { this.buildI++; continue; }
-      const cost = g.upgradeCost(r, cat, opt, w);
-      if (r.gold < cost) break;
-      if (this.rng.next() > this.diff.smartBuy && cat !== 'stats') { this.buildI++; continue; }
-      g.buy(r, { slot, cat, opt });
-      this.buildI++;
     }
   }
 }
